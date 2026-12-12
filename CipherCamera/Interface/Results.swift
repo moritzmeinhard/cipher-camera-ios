@@ -51,7 +51,7 @@ struct Results: View {
                 model.report.status == .format ? "Nur das Format passt" : "Plausible Lesart",
                 systemImage: "text.viewfinder"
             )
-            .font(.subheadline.weight(.medium)).foregroundStyle(Color.signal)
+            .font(.subheadline.weight(.medium)).foregroundStyle(.white)
             Text(item.text).font(.system(.largeTitle, design: .default, weight: .semibold))
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("answer")
@@ -129,7 +129,7 @@ struct Results: View {
                 )
             }
         return VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "text.magnifyingglass").font(.title).foregroundStyle(Color.signal)
+            Image(systemName: "text.magnifyingglass").font(.title).foregroundStyle(.white)
             Text(message.0).font(.largeTitle.bold())
             Text(message.1).foregroundStyle(Color.quiet)
         }

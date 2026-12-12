@@ -18,10 +18,10 @@ struct Capture: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "viewfinder").font(.title2).overlay {
-                    Circle().fill(Color.signal).frame(width: 6)
-                }
-                Text("Cipher Camera").font(.headline)
+                Text("Cipher")
+                    .font(.title2.weight(.semibold))
+                    .tracking(-0.5)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 RoundAction(icon: "info", label: "Hinweise und Demo") { panel = .help }
             }.padding(.horizontal, 21).padding(.bottom, 12).padding(.top, 6)

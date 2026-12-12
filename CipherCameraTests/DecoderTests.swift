@@ -15,6 +15,10 @@ final class DecoderTests: XCTestCase {
         XCTAssertLessThanOrEqual(report.suggestions.count, 5, file: file, line: line)
     }
 
+    func testDisplayName() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "Cipher")
+    }
+
     func testRotations() {
         let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         let plain = "HELLO WORLD"

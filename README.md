@@ -1,4 +1,4 @@
-# Cipher Camera
+# Cipher
 
 Eine native iPhone-App für klassische Rätselcodes. Sie prüft Fotos und Texte direkt auf dem Gerät. Eine plausible Lesart ist ein Hinweis für das Rätsel. Sie eignet sich weder als Beweis noch zur Identifikation von Personen.
 
@@ -10,7 +10,15 @@ Eine native iPhone-App für klassische Rätselcodes. Sie prüft Fotos und Texte 
 4. Für ein eigenes Bild „Foto“ wählen. „Text“ öffnet den Editor mit der üblichen iOS-Einfügefunktion. Keine Zwischenablage wird automatisch gelesen.
 5. Die Auswertung zeigt das plausibelste Ergebnis, den Weg und den Ausgangstext. „Ändern“ und „Erneut prüfen“ starten die Analyse der Korrektur. Das Originalbild bleibt über die Miniatur erreichbar. Bei Änderungen lässt sich der unveränderte OCR-Text anzeigen und zurückholen.
 
-Für ein echtes iPhone im lokalen Projekt unter Signing & Capabilities ein eigenes Team und bei Bedarf eine eindeutige Bundle-ID wählen. Der Quellstand enthält keine Konten oder Signierschlüssel.
+## Kostenlos auf dem eigenen iPhone testen
+
+1. In Xcode unter **Settings → Apple Accounts** mit dem eigenen Apple Account anmelden.
+2. Das entsperrte iPhone per USB verbinden, dem Mac vertrauen und die Kopplung im Device Hub starten.
+3. Auf dem iPhone unter **Einstellungen → Datenschutz & Sicherheit → Entwicklermodus** aktivieren. Nach dem Neustart entsperren und bestätigen. [Apple zum Entwicklermodus](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
+4. Im App-Target `CipherCamera` unter **Signing & Capabilities** das eigene **Personal Team** auswählen und **Automatically manage signing** aktivieren. Falls angeboten, **Set Up Signing** verwenden. Bei einer Kollision eine eigene eindeutige Bundle-ID eintragen. Lokale Signiereinstellungen nicht committen.
+5. Das iPhone als Ziel auswählen und mit ⌘R starten. Der sichtbare App-Name lautet **Cipher**. [Apple zur Geräteinstallation](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+
+Das kostenlose Profil läuft nach sieben Tagen ab. Dann mit Xcode erneut bauen und installieren. [Apple zum Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account/)
 
 ## Automatischer Suchraum
 

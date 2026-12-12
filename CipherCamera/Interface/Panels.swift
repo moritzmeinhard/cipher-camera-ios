@@ -42,7 +42,7 @@ struct Editor: View {
                             Button("OCR-Text wiederherstellen") { draft = model.raw }.frame(minHeight: 44)
                         }
                         if draft.utf8.count > Decoder.limit {
-                            Text("Maximal 4.096 UTF-8-Bytes").foregroundStyle(Color.signal)
+                            Text("Maximal 4.096 UTF-8-Bytes").foregroundStyle(.white)
                         }
                     }.frame(minHeight: max(120, area.size.height - 24)).padding(.horizontal, 20).padding(
                         .vertical, 12)
@@ -70,7 +70,7 @@ struct Editor: View {
 struct Guide: View {
     @ObservedObject var model: Session
     var body: some View {
-        Sheet(title: "Cipher Camera") {
+        Sheet(title: "Cipher") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Klassische Rätselcodes").font(.title2.bold())
@@ -116,7 +116,7 @@ struct Shifts: View {
         Sheet(title: "Cäsar manuell prüfen") {
             List(list) { item in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(item.id.name).font(.subheadline.monospaced()).foregroundStyle(Color.signal)
+                    Text(item.id.name).font(.subheadline.monospaced()).foregroundStyle(.white)
                     Text(item.text).textSelection(.enabled)
                 }.padding(.vertical, 8)
             }.listStyle(.plain)

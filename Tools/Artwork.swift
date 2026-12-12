@@ -61,7 +61,7 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     for y in stride(from: -200, through: 340, by: 90) {
         line(c, CGPoint(x: -620, y: y), CGPoint(x: 620, y: y), ink(0x756853, 0.23), 2)
     }
-    line(c, CGPoint(x: -620, y: -230), CGPoint(x: 620, y: -230), ink(0xc15239, 0.65), 3)
+    line(c, CGPoint(x: -620, y: -230), CGPoint(x: 620, y: -230), ink(0x727272, 0.65), 3)
     // Bent wire clip.
     let p = CGMutablePath()
     p.move(to: CGPoint(x: -465, y: -402))
@@ -75,7 +75,7 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     c.saveGState()
     c.setShadow(offset: CGSize(width: 4, height: -5), blur: 5, color: ink(0, 0.5))
     c.setLineCap(.round)
-    for (width, color) in [(15.0, 0x972d12), (11.0, 0xe54412), (3.0, 0xff9563)] {
+    for (width, color) in [(15.0, 0x363636), (11.0, 0x939393), (3.0, 0xf3f3f3)] {
         c.setStrokeColor(ink(color))
         c.setLineWidth(width)
         c.addPath(p)
@@ -86,7 +86,7 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     c.restoreGState()
     c.scaleBy(x: 1, y: -1)
     for (i, s) in ["GDV YHUVWHFN", "LVW DP EUXQQHQ"].enumerated() {
-        let font = NSFont(name: "Courier-Bold", size: 111)!
+        let font = NSFont(name: "Menlo-Bold", size: 108)!
         let string = NSAttributedString(
             string: s, attributes: [.font: font, .kern: 3, .foregroundColor: NSColor(white: 0.13, alpha: 1)])
         c.textPosition = CGPoint(x: -494, y: 40 - 180 * i)
@@ -98,7 +98,7 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     c.translateBy(x: 575, y: 1900)
     c.rotate(by: -0.31)
     c.setShadow(offset: CGSize(width: 7, height: -22), blur: 23, color: ink(0, 0.85))
-    c.setFillColor(ink(0xe4b787))
+    c.setFillColor(ink(0xc9bea5))
     c.move(to: .zero)
     c.addLine(to: CGPoint(x: 230, y: -48))
     c.addLine(to: CGPoint(x: 1500, y: -48))
@@ -111,7 +111,7 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     c.addLine(to: CGPoint(x: 58, y: -12))
     c.addLine(to: CGPoint(x: 58, y: 12))
     c.fillPath()
-    for (j, hue) in [0xf99b53, 0xe45720, 0xa2330b].enumerated() {
+    for (j, hue) in [0x777777, 0x393939, 0x191919].enumerated() {
         shape(c, CGRect(x: 212 - j * 4, y: j * 32 - 48, width: 1300, height: 33), 14, hue)
     }
     c.restoreGState()
@@ -130,24 +130,19 @@ try render("CipherCamera/Example.jpg", 1600, 2240) { c in
     }
 }
 try render("CipherCamera/Assets.xcassets/AppIcon.appiconset/Icon.png", 1024, 1024) { c in
-    shape(c, CGRect(x: 0, y: 0, width: 1024, height: 1024), 0, 0x101212)
+    shape(c, CGRect(x: 0, y: 0, width: 1024, height: 1024), 0, 0x000000)
     c.translateBy(x: 512, y: 512)
-    c.setLineCap(.round)
-    for i in 0..<4 {
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: -298, y: -136))
-        p.addArc(tangent1End: CGPoint(x: -298, y: -298), tangent2End: CGPoint(x: -136, y: -298), radius: 85)
-        p.addLine(to: CGPoint(x: -136, y: -298))
-        c.setStrokeColor(ink(0xfff9ea))
-        c.setLineWidth(46)
-        c.addPath(p)
-        c.strokePath()
-        for j in 0..<8 {
-            line(c, CGPoint(x: 0, y: -145), CGPoint(x: 0, y: j == 0 ? -218 : -180), ink(0xfff9ea), 14)
-            c.rotate(by: .pi / 16)
-        }
-        _ = i
-    }
-    c.setFillColor(ink(0xff6435))
-    c.fillEllipse(in: CGRect(x: -68, y: -68, width: 136, height: 136))
+    c.scaleBy(x: 1, y: -1)
+    let word = NSAttributedString(
+        string: "Cipher",
+        attributes: [
+            .font: NSFont.systemFont(ofSize: 270, weight: .semibold),
+            .kern: -6, .foregroundColor: NSColor.white,
+        ])
+    let title = CTLineCreateWithAttributedString(word)
+    let bounds = CTLineGetBoundsWithOptions(title, .useGlyphPathBounds)
+    let fit = 820 / bounds.width
+    c.scaleBy(x: fit, y: fit)
+    c.textPosition = CGPoint(x: -bounds.midX, y: -bounds.midY)
+    CTLineDraw(title, c)
 }

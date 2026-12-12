@@ -23,6 +23,7 @@ final class FlowTests: XCTestCase {
     func testPhotoToAnswerAndCorrection() {
         let shutter = app.buttons["shutter"]
         XCTAssertTrue(shutter.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Cipher"].exists)
         snapshot("Aufnahme")
         shutter.tap()
         let result = app.staticTexts["answer"]

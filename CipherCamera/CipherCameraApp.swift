@@ -22,7 +22,7 @@ struct Root: View {
             Color.black.ignoresSafeArea()
             if let message = model.problem {
                 VStack(alignment: .leading, spacing: 22) {
-                    Image(systemName: "exclamationmark.circle").font(.largeTitle).foregroundStyle(Color.signal)
+                    Image(systemName: "exclamationmark.circle").font(.largeTitle).foregroundStyle(.white)
                     Text("Foto nicht lesbar").font(.title.bold())
                     Text(message).foregroundStyle(Color.quiet)
                     PrimaryAction(title: "Weiter", icon: "chevron.right") { model.problem = nil }
@@ -61,7 +61,6 @@ struct Root: View {
 }
 
 extension Color {
-    static let signal = Color(red: 1, green: 0.47, blue: 0.27)
     static let quiet = Color(white: 0.71)
 }
 
