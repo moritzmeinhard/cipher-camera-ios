@@ -6,7 +6,7 @@ Eine native iPhone-App für klassische Rätselcodes. Sie prüft Fotos und Texte 
 
 1. ZIP entpacken und `CipherCamera.xcodeproj` in Xcode öffnen. Das gemeinsame Schema heißt `CipherCamera`. Es gibt keine Paketabhängigkeiten und keinen Generator für das Projekt.
 2. Einen iPhone-Simulator wählen und mit ⌘R starten. Getestete Werkzeugversionen sind Xcode 27.2 und Swift 6.4.2. Das Deployment Target ist iOS 17, die Oberfläche ist auf das iPhone im Hochformat ausgelegt.
-3. Im Simulator das Beispielfoto mit dem weißen Auslöser scannen. Auf einem iPhone öffnet die Infotaste die Demo. Für die Kamera auf dem Gerät zunächst „Kamera“ antippen und den Zugriff erlauben.
+3. Auf dem iPhone öffnet Cipher direkt die Live-Kamera, sobald die Systemfreigabe erteilt wurde. Im Simulator ein Foto importieren oder Text eingeben. Auf Geräten mit Blitz schaltet das Blitzsymbol den Fotoblitz beim Auslösen ein oder aus.
 4. Für ein eigenes Bild „Foto“ wählen. „Text“ öffnet den Editor mit der üblichen iOS-Einfügefunktion. Keine Zwischenablage wird automatisch gelesen.
 5. Die Auswertung zeigt das plausibelste Ergebnis, den Weg und den Ausgangstext. „Ändern“ und „Erneut prüfen“ starten die Analyse der Korrektur. Das Originalbild bleibt über die Miniatur erreichbar. Bei Änderungen lässt sich der unveränderte OCR-Text anzeigen und zurückholen.
 
@@ -49,9 +49,9 @@ Kein Vigenère, keine freie monoalphabetische Substitution, kein Pigpen, keine B
 ## Technik und Datenschutz
 
 - `Capture/` umfasst AVFoundation und Apple Vision mit ausgeschalteter Sprachkorrektur. Das Foto bleibt unverändert. Vision erhält eine ausgerichtete Arbeitskopie mit maximal 3.000 Pixeln Kantenlänge.
-- `Session.swift` verwaltet Aufnahme, Import, OCR, manuelle Eingabe und Abbruch. Die Demo nutzt dasselbe Fotoverfahren wie der Import. Texteingaben überspringen nur die Bilderkennung.
+- `Session.swift` verwaltet Aufnahme, Import, OCR, manuelle Eingabe und Abbruch. Texteingaben überspringen die Bilderkennung. Zwei lokale OCR-Durchläufe lesen das Original und eine kontrastverstärkte Arbeitskopie. Ciphertext wird dabei nicht sprachlich korrigiert.
 - `Core/` enthält die begrenzten Verfahren und die Sprachbewertung. `Interface/` enthält die SwiftUI-Ansichten.
-- Kein Konto, Server, Analyse-SDK, Netzwerkanfragen der App, LLM oder gespeicherter Verlauf. Die App schreibt Aufnahmen nicht in die Mediathek. Der iOS-Fotopicker kann iCloud-Inhalte beziehen. Für vollständig offline durchgeführte Tests lokale Fotos oder die Demo verwenden.
+- Kein Konto, Server, Analyse-SDK, keine Netzwerkanfragen und kein LLM. Nur auf ausdrückliches Speichern legt Cipher Originalfoto, Klartext, Ausgangstext und Methode zusammen im lokalen Verlauf ab. Verlaufseinträge sind vom Gerätebackup ausgeschlossen und einzeln löschbar. Der iOS-Fotopicker kann iCloud-Inhalte beziehen; für Tests ohne Netz lokale Fotos verwenden.
 - „Neue Aufnahme“ verwirft den aktuellen Fall. Das ist keine Garantie für sicheres Löschen von Arbeitsspeicher, Betriebssystem-Caches oder Tastaturdaten.
 - Das eigene synthetische Beispielfoto und das Icon liegen fertig bei. Optional erzeugt `swift Tools/Artwork.swift` beide Dateien aus dem Projektordner neu. Je nach macOS und installierten Systemschriften kann die Darstellung leicht abweichen.
 
@@ -70,3 +70,5 @@ Der Fototest erwartet als Klartext „DAS VERSTECK IST AM BRUNNEN“ auf zwei Ze
 ## Lizenz
 
 Eigener Quellcode, Dokumentation und selbst gezeichnete Motive stehen unter der MIT-Lizenz in `LICENSE`. Apple-Frameworks, Systemschriften und Systemsymbole gehören zur Plattform und werden nicht als eigene Ressourcen weiterlizenziert.
+
+**Zusätzliche klassische Methoden:** Skytale (2–12 Spalten, ohne unbekannten Schlüssel), ROT47 und Rückwärtsschrift. Die manuelle Prüfung zeigt zur erkannten Methode passende Varianten oder eine neutrale Verfahrensauswahl.

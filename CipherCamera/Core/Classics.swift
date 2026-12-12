@@ -1,6 +1,26 @@
 import Foundation
 
 extension Decoder {
+    static func scytale(_ s: String, columns: Int) -> String? {
+        let chars = Array(s)
+        guard (2...12).contains(columns), chars.count >= columns else { return nil }
+        let rows = chars.count / columns
+        let extra = chars.count % columns
+        return String(chars.indices.map { index in
+            let col = index % columns
+            let row = index / columns
+            return chars[col * rows + min(col, extra) + row]
+        })
+    }
+
+    static func rot47(_ input: String) -> String? {
+        guard input.utf8.allSatisfy({ (33...126).contains($0) || [9, 10, 13, 32].contains($0) })
+        else { return nil }
+        return String(decoding: input.utf8.map { byte in
+            (33...126).contains(byte) ? UInt8((Int(byte) - 33 + 47) % 94 + 33) : byte
+        }, as: UTF8.self)
+    }
+
     static func affine(_ s: String, a: Int, b: Int) -> String {
         let inverse = (1..<26).first { $0 * a % 26 == 1 }!
         return String(

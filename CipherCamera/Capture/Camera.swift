@@ -5,20 +5,34 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
     enum State { case idle, starting, ready, denied, unavailable }
     @Published private(set) var state = State.idle
     @Published private(set) var busy = false
+    @Published private(set) var hasFlash = false
+    @Published var flashEnabled = false
     private(set) lazy var session = AVCaptureSession()
     private let queue = DispatchQueue(label: "CipherCamera.capture")
     private lazy var output = AVCapturePhotoOutput()
     private var configured = false
+    private var deviceHasFlash = false
     private var requested = false
+    private var generation = 0
+    private var captureID: Int64?
+    // Set on the capture queue; the main actor only reads the immutable request ID before handoff.
+    private struct Request: @unchecked Sendable {
+        let settings = AVCapturePhotoSettings()
+    }
     private var completion: ((Data?) -> Void)?
 
     @MainActor func start() {
+        #if targetEnvironment(simulator)
+        state = .unavailable
+        #else
         guard !requested else { return }
         requested = true
+        generation += 1
+        let tick = generation
         state = .starting
         Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
-            guard requested else { return }
+            guard requested, generation == tick else { return }
             guard allowed else {
                 state = .denied
                 requested = false
@@ -28,13 +42,16 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
                 if !configured { configured = configure() }
                 if configured { session.startRunning() }
                 let ready = session.isRunning
+                let supportsFlash = ready && deviceHasFlash && output.supportedFlashModes.contains(.on)
                 DispatchQueue.main.async { [self] in
-                    guard requested else { return }
+                    guard requested, generation == tick else { return }
+                    hasFlash = supportsFlash
                     state = ready ? .ready : .unavailable
                     requested = ready
                 }
             }
         }
+        #endif
     }
 
     private func configure() -> Bool {
@@ -51,6 +68,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
             return false
         }
         session.addOutput(output)
+        deviceHasFlash = device.hasFlash
         if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
             connection.videoRotationAngle = 90
         }
@@ -58,9 +76,13 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
     }
 
     @MainActor func stop() {
+        guard requested || state != .idle else { return }
+        generation += 1
         requested = false
         state = .idle
         completion = nil
+        captureID = nil
+        busy = false
         queue.async { [self] in
             if configured && session.isRunning { session.stopRunning() }
         }
@@ -70,17 +92,25 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
         guard !busy, state == .ready else { return }
         busy = true
         completion = done
+        let request = Request()
+        let id = request.settings.uniqueID
+        captureID = id
+        let useFlash = flashEnabled && hasFlash
         queue.async { [self] in
             guard session.isRunning else {
-                finish(nil)
+                finish(nil, id: id)
                 return
             }
-            output.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+            let settings = request.settings
+            if useFlash && output.supportedFlashModes.contains(.on) { settings.flashMode = .on }
+            output.capturePhoto(with: settings, delegate: self)
         }
     }
 
-    private func finish(_ bytes: Data?) {
+    private func finish(_ bytes: Data?, id: Int64) {
         DispatchQueue.main.async { [self] in
+            guard captureID == id else { return }
+            captureID = nil
             busy = false
             let callback = completion
             completion = nil
@@ -90,14 +120,14 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
     {
-        finish(error == nil ? photo.fileDataRepresentation() : nil)
+        finish(error == nil ? photo.fileDataRepresentation() : nil, id: photo.resolvedSettings.uniqueID)
     }
 
     func photoOutput(
         _ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
         error: Error?
     ) {
-        if error != nil { finish(nil) }
+        if error != nil { finish(nil, id: resolvedSettings.uniqueID) }
     }
 }
 

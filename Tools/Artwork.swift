@@ -1,5 +1,5 @@
 // Run from the repository root with swift Tools/Artwork.swift on macOS.
-// Original still life, drawn in pixels so the demo exercises the real OCR pipeline.
+// Original still life, drawn in pixels for an automated OCR regression fixture.
 import AppKit
 import CoreText
 
@@ -33,7 +33,7 @@ func line(_ c: CGContext, _ a: CGPoint, _ b: CGPoint, _ color: CGColor, _ width:
     c.strokeLineSegments(between: [a, b])
 }
 
-try render("CipherCamera/Example.jpg", 1600, 2240) { c in
+try render("CipherCameraTests/RecognitionFixture.jpg", 1600, 2240) { c in
     shape(c, CGRect(x: 0, y: 0, width: 1600, height: 2240), 0, 0x434945)
     // Matte desk pad and a stitched edge.
     c.saveGState()

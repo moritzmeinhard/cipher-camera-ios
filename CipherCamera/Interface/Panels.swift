@@ -68,7 +68,6 @@ struct Editor: View {
 }
 
 struct Guide: View {
-    @ObservedObject var model: Session
     var body: some View {
         Sheet(title: "Cipher") {
             ScrollView {
@@ -77,10 +76,9 @@ struct Guide: View {
                     Text(
                         "Fotografiere gut lesbaren Text möglichst gerade. Die App prüft alle unterstützten Verfahren lokal. Fehler bei O und 0 oder I und 1 kannst du über „Ändern“ korrigieren."
                     )
-                    if model.stage == .capture { DemoAction(model: model) }
                     Text("Automatische Prüfung").font(.headline)
                     Text(
-                        "Cäsar mit ROT13, Atbash, Affine, Rail Fence mit 2 bis 6 Zeilen, Bacon mit 26 Buchstaben und Polybius mit I/J."
+                        "Cäsar mit ROT13, Atbash, Affine, Rail Fence mit 2 bis 6 Zeilen, Bacon mit 26 Buchstaben, Polybius mit I/J, Skytale mit 2 bis 12 Spalten, Rückwärtsschrift und ROT47."
                     )
                     Text(
                         "Morse und A1Z26 mit getrennten Zeichen, Tap Code mit Punktgruppen, Hex und Standard-Base64 mit lesbarem UTF-8-Text. Nutze / für Wortgrenzen."
@@ -89,9 +87,9 @@ struct Guide: View {
                     Text(
                         "Deutsche und englische Sprachmuster liefern Hinweise. Eine Lesart ist eine Interpretation und kein Beweis. Keine moderne Kryptografie oder verschachtelten Verfahren."
                     )
-                    Text("Ohne Verlauf").font(.headline)
+                    Text("Verlauf").font(.headline)
                     Text(
-                        "Die App speichert keine Fotos oder Texte dauerhaft. Bei einer neuen Aufnahme wird die aktuelle Auswertung verworfen. Der Systemfotopicker kann Bilder aus iCloud beziehen. Für den Offlinebetrieb wähle lokale Fotos."
+                        "Nur über „Im Verlauf speichern“ bleiben Foto, Klartext und Methode lokal in Cipher. Du kannst gespeicherte Scans wieder öffnen und löschen. Der Systemfotopicker kann Bilder aus iCloud beziehen. Für den Offlinebetrieb wähle lokale Fotos."
                     )
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
             }
@@ -99,27 +97,68 @@ struct Guide: View {
     }
 }
 
-struct DemoAction: View {
-    @ObservedObject var model: Session
-    @Environment(\.dismiss) private var dismiss
+struct ManualCheck: View {
+    let text: String
+    let initial: Decoder.ManualGroup?
+    @State private var selected: Decoder.ManualGroup?
+    @State private var readings: [Reading] = []
+    @State private var loading = false
+    @State private var affineFactor = 3
+
+    init(text: String, initial: Decoder.ManualGroup?) {
+        self.text = text
+        self.initial = initial
+        _selected = State(initialValue: initial)
+    }
+
     var body: some View {
-        PrimaryAction(title: "Beispielfoto scannen", icon: "viewfinder") {
-            dismiss()
-            model.photo(model.example, example: true)
+        Sheet(title: initial.map { $0.rawValue + " manuell prüfen" } ?? "Verfahren manuell prüfen") {
+            if initial == nil {
+                Picker("Verfahren", selection: $selected) {
+                    Text("Verfahren wählen").tag(Decoder.ManualGroup?.none)
+                    ForEach(Decoder.ManualGroup.allCases) { group in
+                        Text(group.rawValue).tag(Optional(group))
+                    }
+                }.accessibilityIdentifier("manual-method")
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
+            }
+            if selected == .affine {
+                Picker("Faktor a", selection: $affineFactor) {
+                    ForEach(Decoder.affineFactors, id: \.self) { Text(String($0)).tag($0) }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
+            }
+            if loading {
+                Spacer()
+                ProgressView()
+                Spacer()
+            } else if selected != nil && readings.isEmpty {
+                ContentUnavailableView("Keine Lesart", systemImage: "text.magnifyingglass",
+                                       description: Text("Die Zeichen passen nicht zu diesem Verfahren."))
+            } else {
+                List(visibleReadings) { item in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(item.id.name).font(.subheadline.monospaced())
+                        Text(item.text).textSelection(.enabled)
+                        if visibleReadings.count == 1 { Text(item.id.step).foregroundStyle(Color.quiet) }
+                    }.padding(.vertical, 8)
+                }.listStyle(.plain)
+            }
+        }.task(id: selected) {
+            guard let group = selected else { readings = []; loading = false; return }
+            loading = true
+            let source = text
+            let result = await Task.detached(priority: .userInitiated) { Decoder.manual(source, group: group) }.value
+            guard !Task.isCancelled else { return }
+            readings = result
+            loading = false
         }
     }
-}
 
-struct Shifts: View {
-    let list: [Reading]
-    var body: some View {
-        Sheet(title: "Cäsar manuell prüfen") {
-            List(list) { item in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(item.id.name).font(.subheadline.monospaced()).foregroundStyle(.white)
-                    Text(item.text).textSelection(.enabled)
-                }.padding(.vertical, 8)
-            }.listStyle(.plain)
+    private var visibleReadings: [Reading] {
+        guard selected == .affine else { return readings }
+        return readings.filter {
+            if case .affine(let factor, _) = $0.id { return factor == affineFactor }
+            return false
         }
     }
 }

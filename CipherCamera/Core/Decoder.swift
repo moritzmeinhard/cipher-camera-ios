@@ -7,6 +7,7 @@ enum CipherMethod: Hashable {
     case affine(Int, Int)
     case rail(Int)
     case bacon, polybius, tap
+    case scytale(Int), reversed, rot47
 
     var name: String {
         switch self {
@@ -14,6 +15,9 @@ enum CipherMethod: Hashable {
         case .atbash: return "Atbash"
         case .affine(let a, let b): return "Affine · a = \(a), b = \(b)"
         case .rail(let n): return "Rail Fence · \(n) Zeilen"
+        case .scytale(let n): return "Skytale · \(n) Spalten"
+        case .reversed: return "Rückwärtsschrift"
+        case .rot47: return "ROT47"
         case .bacon: return "Bacon · 26 Buchstaben"
         case .polybius: return "Polybius · 5 × 5"
         case .tap: return "Tap Code · 5 × 5"
@@ -26,7 +30,7 @@ enum CipherMethod: Hashable {
 
     var category: String {
         switch self {
-        case .caesar, .atbash, .rail, .affine, .bacon, .polybius: return "Chiffre"
+        case .caesar, .atbash, .rail, .affine, .bacon, .polybius, .scytale, .reversed, .rot47: return "Chiffre"
         default: return "Kodierung"
         }
     }
@@ -39,6 +43,9 @@ enum CipherMethod: Hashable {
         case .rail(let rows):
             return
                 "Auf \(rows) Zeilen verteilen, dann im Zickzack von oben nach unten und zurück lesen. Start oben, ohne Versatz."
+        case .scytale(let n): return "Den Text auf \(n) Spalten verteilen, dann die Zeilen der Reihe nach lesen."
+        case .reversed: return "Den gesamten Text von hinten nach vorn lesen."
+        case .rot47: return "Druckbare ASCII-Zeichen um 47 Positionen verschieben. Leerzeichen bleiben erhalten."
         case .bacon:
             return
                 "Fünfergruppen als Binärzahl lesen. A zählt als 0, B als 1. 00000 entspricht A, 11001 entspricht Z."
@@ -153,6 +160,70 @@ enum Decoder {
         return printable(data)
     }
 
+    enum ManualGroup: String, CaseIterable, Identifiable {
+        case caesar = "Cäsar", affine = "Affine", rail = "Rail Fence", scytale = "Skytale"
+        case atbash = "Atbash", reversed = "Rückwärtsschrift", rot47 = "ROT47"
+        case bacon = "Bacon", polybius = "Polybius", tap = "Tap Code"
+        case morse = "Morse", numbers = "A1Z26", hex = "Hex", base64 = "Base64"
+        var id: String { rawValue }
+        init(_ method: CipherMethod) {
+            switch method {
+            case .caesar: self = .caesar
+            case .affine: self = .affine
+            case .rail: self = .rail
+            case .scytale: self = .scytale
+            case .atbash: self = .atbash
+            case .reversed: self = .reversed
+            case .rot47: self = .rot47
+            case .bacon: self = .bacon
+            case .polybius: self = .polybius
+            case .tap: self = .tap
+            case .morse: self = .morse
+            case .numbers: self = .numbers
+            case .hex: self = .hex
+            case .base64: self = .base64
+            }
+        }
+        var hasVariants: Bool { [.caesar, .scytale, .rail, .affine].contains(self) }
+    }
+
+    static let affineFactors = [3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25]
+
+    static func manual(_ source: String, group: ManualGroup) -> [Reading] {
+        let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, s.utf8.count <= limit else { return [] }
+        let compact = s.filter { !$0.isWhitespace }
+        var list: [Reading] = []
+        func add(_ method: CipherMethod, _ result: String?) {
+            if let result, result != s {
+                list.append(Reading(id: method, text: result, reason: "Manuelle Prüfung"))
+            }
+        }
+        switch group {
+        case .caesar:
+            for n in 1...25 { add(.caesar(n), transform(s, backwards: n)) }
+        case .affine:
+            for a in affineFactors {
+                for b in 0..<26 where !(a == 25 && b == 25) { add(.affine(a, b), affine(s, a: a, b: b)) }
+            }
+        case .rail:
+            for n in 2...6 where n < compact.count { add(.rail(n), rail(compact, rows: n)) }
+        case .scytale:
+            for n in 2...12 where n < compact.count { add(.scytale(n), scytale(compact, columns: n)) }
+        case .atbash: add(.atbash, transform(s, backwards: nil))
+        case .reversed: add(.reversed, String(s.reversed()))
+        case .rot47: add(.rot47, rot47(s))
+        case .morse: add(.morse, separated(s, numbers: false))
+        case .numbers: add(.numbers, separated(s, numbers: true))
+        case .bacon: add(.bacon, bacon(s))
+        case .polybius: add(.polybius, square(s, tap: false))
+        case .tap: add(.tap, square(s, tap: true))
+        case .hex: add(.hex, hex(s))
+        case .base64: add(.base64, base64(s))
+        }
+        return list
+    }
+
     static func analyze(_ source: String) -> Report {
         guard source.utf8.count <= limit else { return Report(status: .tooLong) }
         let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -181,6 +252,7 @@ enum Decoder {
         check(.bacon, bacon(s))
         check(.polybius, square(s, tap: false))
         check(.tap, square(s, tap: true))
+        if s.count >= 8 { check(.rot47, rot47(s)) }
         if s.utf8.contains(where: { (65...90).contains($0) || (97...122).contains($0) }) {
             for n in 1...25 {
                 let output = transform(s, backwards: n)
@@ -188,9 +260,10 @@ enum Decoder {
                 check(.caesar(n), output)
             }
             check(.atbash, transform(s, backwards: nil))
+            if original.count >= 8 { check(.reversed, String(s.reversed())) }
             if original.count >= 5 && s.filter({ !$0.isWhitespace }).count >= 5 {
                 // a = 1 is Caesar, (25,25) is Atbash.
-                for a in [3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25] {
+                for a in affineFactors {
                     if Task.isCancelled { return report(.unknown) }
                     for b in 0..<26 where !(a == 25 && b == 25) {
                         check(.affine(a, b), affine(s, a: a, b: b))
@@ -199,6 +272,11 @@ enum Decoder {
                 let compact = s.filter { !$0.isWhitespace }
                 for n in 2...min(6, compact.count - 1) {
                     check(.rail(n), rail(compact, rows: n))
+                }
+                if compact.count >= 12, compact.count <= 160, compact.allSatisfy(\.isLetter) {
+                    for n in 2...min(12, compact.count / 2) {
+                        check(.scytale(n), scytale(compact, columns: n))
+                    }
                 }
             }
         }

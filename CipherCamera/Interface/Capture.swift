@@ -7,14 +7,6 @@ struct Capture: View {
     @Binding var panel: Panel?
     @State private var item: PhotosPickerItem?
 
-    private var simulation: Bool {
-        #if targetEnvironment(simulator)
-            return true
-        #else
-            return false
-        #endif
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -23,21 +15,25 @@ struct Capture: View {
                     .tracking(-0.5)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                RoundAction(icon: "info", label: "Hinweise und Demo") { panel = .help }
+                if camera.hasFlash && camera.state == .ready {
+                    RoundAction(icon: camera.flashEnabled ? "bolt.fill" : "bolt.slash",
+                                label: camera.flashEnabled ? "Blitz ausschalten" : "Blitz einschalten") {
+                        camera.flashEnabled.toggle()
+                    }.disabled(camera.busy)
+                }
+                RoundAction(icon: "clock", label: "Verlauf") { panel = .history }
+                    .accessibilityIdentifier("history")
+                RoundAction(icon: "info", label: "Hinweise") { panel = .help }
             }.padding(.horizontal, 21).padding(.bottom, 12).padding(.top, 6)
             GeometryReader { geo in
                 ZStack {
                     Color(white: 0.075)
-                    if simulation, let data = model.example, let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: geo.size.width, height: geo.size.height).clipped()
-                            .accessibilityLabel("Beispielfoto mit einer verschlüsselten Notiz")
-                    } else if camera.state == .ready {
+                    if camera.state == .ready {
                         Viewfinder(session: camera.session)
                     } else {
                         placeholder
                     }
-                    if simulation || camera.state == .ready {
+                    if camera.state == .ready {
                         GridLines().stroke(.white.opacity(0.29), lineWidth: 0.6)
                             .accessibilityHidden(true)
                         Brackets().stroke(.white, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
@@ -46,14 +42,6 @@ struct Capture: View {
                                 height: min(geo.size.width * 0.68, geo.size.height * 0.8)
                             )
                             .accessibilityHidden(true)
-                        if simulation {
-                            VStack {
-                                Spacer()
-                                Label("Beispielfoto", systemImage: "photo")
-                                    .font(.subheadline.monospaced()).padding(.horizontal, 14).padding(.vertical, 8)
-                                    .background(.black).padding(.bottom, 18)
-                            }
-                        }
                     }
                 }
             }
@@ -78,46 +66,36 @@ struct Capture: View {
                         Link("Einstellungen öffnen", destination: url).underline().frame(minHeight: 44)
                     }
                 case .unavailable:
-                    Text("Die Kamera ist gerade nicht verfügbar. Versuche es erneut oder wähle ein Foto.")
-                case .starting: ProgressView()
-                default:
-                    Text("Rätselcode erfassen").font(.title2.bold())
-                    Text("Starte die Kamera oder wähle ein Foto. Die Auswertung läuft direkt auf dem iPhone.")
-                        .foregroundStyle(Color.quiet)
+                    Text("Die Kamera ist nicht verfügbar. Du kannst ein Foto auswählen oder Text eingeben.")
+                    #if !targetEnvironment(simulator)
+                    Button("Kamera erneut versuchen") { camera.start() }.frame(minHeight: 44)
+                    #endif
+                case .idle, .starting:
+                    ProgressView().accessibilityLabel("Kamera startet")
+                case .ready: EmptyView()
                 }
-                Button("Beispielfoto testen") { model.photo(model.example, example: true) }
-                    .underline().frame(minHeight: 44)
             }.padding(24).multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }.defaultScrollAnchor(.center)
     }
 
     private var controls: some View {
-        let title = simulation ? "Scannen" : (camera.state == .ready ? "Aufnehmen" : "Kamera")
-        return HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: 4) {
             PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
                 control("Foto", icon: "photo.on.rectangle")
             }.frame(maxWidth: .infinity).accessibilityLabel("Foto auswählen")
             Button {
-                if simulation {
-                    model.photo(model.example, example: true)
-                } else if camera.state == .ready {
-                    camera.snap { model.photo($0) }
-                } else {
-                    camera.start()
-                }
+                camera.snap { model.photo($0) }
             } label: {
                 VStack(spacing: 10) {
                     ZStack {
                         Circle().strokeBorder(.white, lineWidth: 2.5)
                         Circle().fill(.white).padding(7)
-                        if !simulation && camera.state != .ready {
-                            Image(systemName: "camera").font(.title2).foregroundStyle(.black)
-                        }
+
                     }.frame(width: 86, height: 86)
-                    Text(title).font(.footnote.weight(.semibold))
+                    Text("Aufnehmen").font(.footnote.weight(.semibold))
                 }
-            }.frame(maxWidth: .infinity).disabled(camera.busy || camera.state == .starting)
-                .accessibilityIdentifier("shutter").accessibilityLabel(simulation ? "Beispielfoto scannen" : title)
+            }.frame(maxWidth: .infinity).disabled(camera.busy || camera.state != .ready)
+                .accessibilityIdentifier("shutter").accessibilityLabel("Aufnehmen")
             Button {
                 camera.stop()
                 panel = .edit

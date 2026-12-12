@@ -3,6 +3,7 @@ import SwiftUI
 struct Results: View {
     @ObservedObject var model: Session
     @Binding var panel: Panel?
+    @State private var saveError = false
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -10,12 +11,25 @@ struct Results: View {
                 Spacer()
                 Text("Auswertung").font(.headline)
                 Spacer()
-                RoundAction(icon: "info", label: "Hinweise") { panel = .help }
+                RoundAction(icon: "clock", label: "Verlauf") { panel = .history }
             }.padding(.horizontal, 20).padding(.top, 5).padding(.bottom, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if let best = model.report.suggestions.first {
                         reading(best)
+                        if let data = model.original, model.report.status == .plausible {
+                            Button {
+                                do {
+                                    model.savedID = try model.history.save(
+                                        photo: data, plaintext: best.text, method: best.id.name, source: model.input
+                                    )
+                                } catch { saveError = true }
+                            } label: {
+                                Label(model.savedID == nil ? "Im Verlauf speichern" : "Im Verlauf gespeichert",
+                                      systemImage: model.savedID == nil ? "tray.and.arrow.down" : "checkmark")
+                                    .frame(minHeight: 44)
+                            }.disabled(model.savedID != nil).accessibilityIdentifier("save-scan")
+                        }
                     } else {
                         empty
                     }
@@ -26,29 +40,41 @@ struct Results: View {
                         Text("Ähnliche Lesart").foregroundStyle(Color.quiet)
                         reading(option)
                     }
-                    if !model.report.rotations.isEmpty {
+                    if let title = manualTitle {
                         Divider()
                         Button {
-                            panel = .shifts
+                            panel = .manual
                         } label: {
                             HStack {
-                                Text("Alle 25 Cäsar-Verschiebungen")
+                                Text(title)
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.footnote)
                             }.frame(minHeight: 44)
-                        }.accessibilityIdentifier("rotations")
+                        }.accessibilityIdentifier("manual-check")
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.vertical, 22)
             }
             PrimaryAction(title: "Neue Aufnahme", icon: "viewfinder") { model.reset() }
                 .padding(.horizontal, 22).padding(.vertical, 12).accessibilityIdentifier("again")
+        }.alert("Scan konnte nicht gespeichert werden", isPresented: $saveError) {
+            Button("OK", role: .cancel) {}
         }
+    }
+
+    private var manualTitle: String? {
+        guard !model.input.isEmpty, model.input.utf8.count <= Decoder.limit else { return nil }
+        if let method = model.report.suggestions.first?.id {
+            let group = Decoder.ManualGroup(method)
+            return group.hasVariants ? group.rawValue + " manuell prüfen" : nil
+        }
+        return "Verfahren manuell prüfen"
     }
 
     private func reading(_ item: Reading) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(
-                model.report.status == .format ? "Nur das Format passt" : "Plausible Lesart",
+                model.report.status == .format ? "Nur das Format passt" :
+                    (model.scanNeedsReview && model.raw == model.input ? "Mögliche Lesart · OCR bitte prüfen" : "Plausible Lesart"),
                 systemImage: "text.viewfinder"
             )
             .font(.subheadline.weight(.medium)).foregroundStyle(.white)
@@ -87,13 +113,17 @@ struct Results: View {
                             .textSelection(.enabled)
                     }.padding(.vertical, 8)
                 }
+                if model.scanNeedsReview && model.raw == model.input {
+                    Label("Die Texterkennung ist an manchen Stellen unsicher. Vergleiche den Text mit dem Foto.",
+                          systemImage: "viewfinder").font(.subheadline).foregroundStyle(Color.quiet)
+                }
                 Button {
                     panel = .image
                 } label: {
                     HStack(spacing: 14) {
                         Image(uiImage: photo).resizable().scaledToFill()
                             .frame(width: 74, height: 60).clipped()
-                        Text(model.demo ? "Beispielfoto" : "Originalfoto").font(.subheadline)
+                        Text("Originalfoto").font(.subheadline)
                         Spacer()
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline)
                     }.padding(.vertical, 6)

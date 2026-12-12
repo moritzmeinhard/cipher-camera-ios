@@ -10,8 +10,9 @@ enum Language {
     }
     private static let words = Set(
         """
-        der die das den dem des ein eine einer ich du sie wir ist sind war und oder am im in zu auf mit von nach an bei vor hinter unter neben zwischen zum zur aus nicht ein kein hier dort wo wenn dann es hat sich
+        der die das den dem des ein eine einer ich du sie wir ist sind war und oder am im in zu auf mit von nach an bei vor hinter unter neben zwischen zum zur aus nicht ein kein hier dort wo wenn dann es hat sich uns euch mich dich treffen wartet warten triff sehen
         finde suche geh gehe folge schau nimm lies öffne oeffne drehe weiter links rechts geradeaus nord norden sued süden sueden ost osten west westen oben unten nächste naechste letzte erste
+        brief buch box tisch schublade rot rote roten warte bitte komme komm kommt bleiben geheimeingang angekommen lesen
         karte ziel punkt treffpunkt schatz versteck schlüssel schluessel tür tuer haus baum wald weg tor garten brunnen stein bruecke brücke wasser kirche park bahnhof turm uhr zeit morgen heute nacht geheim geheime geheimer geheimnis nachricht botschaft code rätsel raetsel test text klartext hallo welt dies dieser einfach beispiel liebe gruss guten tag danke
         the a an is at it in on of my your with by and or for from to into if then this that you are we have will meet go look turn find read take follow open left right north south east west under near behind beside next old tree door key map garden river bridge clock tower station house park treasure hidden secret message text hello world test puzzle code example quick brown fox jumps over lazy dog good morning night time here there
         """.split(whereSeparator: { $0.isWhitespace }).map(String.init))

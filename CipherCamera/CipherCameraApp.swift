@@ -8,7 +8,7 @@ struct CipherCameraApp: App {
 }
 
 enum Panel: String, Identifiable {
-    case help, edit, shifts, image
+    case help, edit, manual, image, history
     var id: String { rawValue }
 }
 
@@ -16,6 +16,10 @@ struct Root: View {
     @StateObject private var model = Session()
     @State private var panel: Panel?
     @Environment(\.scenePhase) private var phase
+
+    private var wantsCamera: Bool {
+        phase == .active && model.stage == .capture && panel == nil && model.problem == nil
+    }
 
     var body: some View {
         ZStack {
@@ -45,13 +49,28 @@ struct Root: View {
         .fullScreenCover(item: $panel) { item in
             Group {
                 switch item {
-                case .help: Guide(model: model)
+                case .help: Guide()
                 case .edit: Editor(model: model, draft: model.input)
-                case .shifts: Shifts(list: model.report.rotations)
+                case .manual:
+                    ManualCheck(text: model.input, initial: model.report.suggestions.first.map { Decoder.ManualGroup($0.id) })
+                case .history: HistoryGallery(history: model.history)
                 case .image:
                     if let data = model.original { Original(data: data) }
                 }
             }.preferredColorScheme(.dark).tint(.white).background(.black).privacyCover()
+        }
+        .onChange(of: panel) { old, new in
+            if old == .history && new == nil, let savedID = model.savedID,
+               !model.history.scans.contains(where: { $0.id == savedID }) {
+                model.savedID = nil
+            }
+        }
+        .onChange(of: wantsCamera, initial: true) { _, wants in
+            if wants { model.camera.start() }
+            else if phase != .inactive || panel != nil || model.stage != .capture || model.problem != nil {
+                // A system camera permission prompt temporarily makes the scene inactive.
+                model.camera.stop()
+            }
         }
         .onChange(of: phase) { _, value in
             if value == .background { model.camera.stop() }

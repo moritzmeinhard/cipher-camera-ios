@@ -74,11 +74,57 @@ final class DecoderTests: XCTestCase {
         }
     }
 
-    func testVisionWithBundlePhoto() throws {
-        let file = try XCTUnwrap(Bundle.main.url(forResource: "Example", withExtension: "jpg"))
-        let text = try Recognition.read(Data(contentsOf: file))
-        XCTAssertEqual(text, "GDV YHUVWHFN\nLVW DP EUXQQHQ")
+    func testParkRegression() {
+        expect("DPY AYLMMLU BUZ HT WHYR", .caesar(7), "WIR TREFFEN UNS AM PARK")
+        expect("ZLU WUHIIHQ XQV DP SDUN", .caesar(3), "WIR TREFFEN UNS AM PARK")
+    }
+
+    func testAdditionalMethods() throws {
+        expect("DLROW OLLEH", .reversed, "HELLO WORLD")
+        expect(try XCTUnwrap(Decoder.rot47("OPEN THE RED BOX")), .rot47, "OPEN THE RED BOX")
+        XCTAssertEqual(Decoder.scytale("AEIBFJCGKDH", columns: 4), "ABCDEFGHIJK")
+        let plain = Array("FINDTHEKEYUNDERTHETABLE")
+        let encoded = String((0..<4).flatMap { column in stride(from: column, to: plain.count, by: 4).map { plain[$0] } })
+        expect(encoded, .scytale(4), String(plain))
+    }
+
+    func testMethodSpecificManual() {
+        let rotations = Decoder.manual("DPY AYLMMLU BUZ HT WHYR", group: .caesar)
+        XCTAssertEqual(rotations.count, 25)
+        XCTAssertTrue(rotations.contains { $0.id == .caesar(7) && $0.text == "WIR TREFFEN UNS AM PARK" })
+        XCTAssertFalse(Decoder.ManualGroup(.atbash).hasVariants)
+        XCTAssertEqual(Decoder.manual("SVOOL DLIOW", group: .atbash).map(\.text), ["HELLO WORLD"])
+        XCTAssertTrue(Decoder.manual("not a number", group: .numbers).isEmpty)
+    }
+
+    func testVisionWithFixture() throws {
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "RecognitionFixture", withExtension: "jpg"))
+        let data = try Data(contentsOf: file)
+        let expected = "GDV YHUVWHFN\nLVW DP EUXQQHQ"
+        let old = try Recognition.baseline(data)
+        let text = try Recognition.read(data)
+        print("OCR fixture: baseline exact = \(old == expected), new exact = \(text == expected)")
+        XCTAssertEqual(text, expected)
         expect(text, .caesar(3), "DAS VERSTECK\nIST AM BRUNNEN")
+    }
+
+    @MainActor func testHistoryPersistsAndDeletesOriginalPhoto() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = Data([0, 1, 2, 255])
+        let first = ScanHistory(root: root)
+        XCTAssertTrue(first.scans.isEmpty)
+        let id = try first.save(photo: photo, plaintext: "HELLO WORLD", method: "Atbash", source: "SVOOL DLIOW")
+        let reopened = ScanHistory(root: root)
+        let restored = try XCTUnwrap(reopened.scans.first)
+        XCTAssertEqual(restored.id, id)
+        XCTAssertEqual(restored.method, "Atbash")
+        XCTAssertEqual(restored.plaintext, "HELLO WORLD")
+        let file = reopened.photo(for: restored)
+        XCTAssertEqual(try Data(contentsOf: file), photo)
+        try reopened.delete(restored)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(ScanHistory(root: root).scans.isEmpty)
     }
     func testBlankAndCorruptPhoto() throws {
         let data = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400)).pngData { ctx in
