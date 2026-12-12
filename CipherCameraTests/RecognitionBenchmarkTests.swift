@@ -30,6 +30,25 @@ final class RecognitionBenchmarkTests: XCTestCase {
         XCTAssertLessThanOrEqual(totals.new, totals.old, "Printed OCR should not regress on this fixture set")
     }
 
+    func testDistantNoteKeepsSmallCenteredText() throws {
+        let truth = "DPY AYLMMLU BUZ HT WHYR"
+        let config = UIGraphicsImageRendererFormat()
+        config.scale = 1
+        let size = CGSize(width: 3500, height: 2800)
+        let data = UIGraphicsImageRenderer(size: size, format: config).pngData { ctx in
+            UIColor(white: 0.91, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            (truth as NSString).draw(at: CGPoint(x: 1500, y: 1370), withAttributes: [
+                .foregroundColor: UIColor(white: 0.31, alpha: 1),
+                .font: UIFont.monospacedSystemFont(ofSize: 19, weight: .medium),
+            ])
+        }
+        let before = try Recognition.baseline(data)
+        let after = try Recognition.read(data)
+        print("OCR distant-note benchmark: baseline \(distance(truth, before)), new \(distance(truth, after)) edit errors")
+        XCTAssertEqual(after, truth)
+    }
+
     private func image(_ text: String, ink: CGFloat, paper: CGFloat, size: CGFloat, angle: CGFloat) -> Data {
         let config = UIGraphicsImageRendererFormat()
         config.scale = 1

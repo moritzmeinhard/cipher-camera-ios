@@ -32,8 +32,17 @@ enum Recognition {
         let sourceImage = CIImage(cgImage: image)
         // The second pass isolates letter shapes from color and paper shadows. Never spell-correct ciphertext.
         let contrast = enhance(sourceImage, context: context)
-        let alternate = context.createCGImage(contrast, from: sourceImage.extent)
+        var alternate = context.createCGImage(contrast, from: sourceImage.extent)
             .flatMap { try? lines(in: $0) } ?? []
+        let characterCount = max(original.reduce(0) { $0 + $1.text.count },
+                                 alternate.reduce(0) { $0 + $1.text.count })
+        // A distant note can be too small in a full-frame scan. Re-read the viewfinder centre
+        // at native sampling, then map its boxes back into the full photo before comparing.
+        if characterCount < 8,
+           let close = try? closeUp(source: source, thumbnail: image, context: context),
+           close.reduce(0, { $0 + $1.text.count }) > alternate.reduce(0, { $0 + $1.text.count }) {
+            alternate = close
+        }
 
         var merged = original
         var needsReview = false
@@ -94,13 +103,42 @@ enum Recognition {
         return strengthened.applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.28])
     }
 
-    private static func lines(in image: CGImage) throws -> [Line] {
+    private static func closeUp(source: CGImageSource, thumbnail: CGImage, context: CIContext) throws -> [Line] {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 4800,
+        ]
+        let hiRes = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) ?? thumbnail
+        let image = CIImage(cgImage: hiRes)
+        let rect = image.extent.insetBy(dx: image.extent.width * 0.18, dy: image.extent.height * 0.24).integral
+        guard rect.width >= 32, rect.height >= 32 else { return [] }
+        let crop = image.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+        let factor = max(1, min(2, 3600 / max(rect.width, rect.height)))
+        let working = enhance(crop, context: context).applyingFilter("CILanczosScaleTransform", parameters: [
+            kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1.0,
+        ])
+        guard let tile = context.createCGImage(working, from: working.extent.integral) else { return [] }
+        let w = image.extent.width
+        let h = image.extent.height
+        return try lines(in: tile, minimumTextHeight: 0.003).map { line in
+            let b = line.box
+            return Line(text: line.text, confidence: line.confidence, box: CGRect(
+                x: (rect.minX + b.minX * rect.width) / w,
+                y: (rect.minY + b.minY * rect.height) / h,
+                width: b.width * rect.width / w,
+                height: b.height * rect.height / h
+            ))
+        }
+    }
+
+    private static func lines(in image: CGImage, minimumTextHeight: Float = 0.008) throws -> [Line] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         request.automaticallyDetectsLanguage = false
         request.recognitionLanguages = ["en-US", "de-DE"]
-        request.minimumTextHeight = 0.008
+        request.minimumTextHeight = minimumTextHeight
         try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { observation in
             guard let candidate = observation.topCandidates(1).first else { return nil }
