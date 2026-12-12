@@ -91,7 +91,9 @@ enum Recognition {
                 ink += readInk(corrected)
             }
             for item in ink.sorted(by: { $0.score > $1.score }).prefix(3) {
-                add(item.code, .ink, hint: min(18, max(0, item.score / 6)))
+                // Keep the evidence margin between visually supported layouts. Dividing
+                // the score erased useful differences such as extra orphan marks.
+                add(item.code, .ink, hint: min(100, max(0, item.score)))
             }
             let symbols = normalizeMorse(primary)
             if symbols != primary { add(symbols, .vision) }

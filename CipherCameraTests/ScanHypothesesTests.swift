@@ -38,6 +38,19 @@ final class ScanHypothesesTests: XCTestCase {
         XCTAssertEqual(Decoder.separated("−·· · −·−·", numbers: false), "DEC")
     }
 
+    func testImageEvidenceSeparatesTwoOtherwisePlausibleMorseReadings() {
+        let expected = "--- .--. . -. / - .... . / .-. . -.. / -... --- -..-"
+        let near = "--- .--. . -. / - .... . / .- . -.. / -... --- -..-"
+        let candidates: [ScanHypotheses.Hypothesis] = [
+            .init(text: near, evidence: .ink, hint: 50),
+            .init(text: expected, evidence: .ink, hint: 63),
+        ]
+        let scan = ScanHypotheses.select(primary: "", candidates: candidates, uncertain: false)
+        XCTAssertEqual(Decoder.analyze(scan.selected).suggestions.first?.text, "OPEN THE RED BOX")
+        XCTAssertTrue(scan.needsReview)
+        XCTAssertTrue(scan.alternatives.contains(near))
+    }
+
     func testClearPrimaryTextIsNeverReplacedByALuckyGuess() {
         let primary = "DAS VERSTECK IST AM BRUNNEN"
         let chosen = ScanHypotheses.select(primary: primary,
