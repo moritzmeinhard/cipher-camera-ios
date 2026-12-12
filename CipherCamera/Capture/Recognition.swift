@@ -6,6 +6,8 @@ import Vision
 enum Recognition {
     struct Scan {
         let text: String
+        let asRead: String
+        let alternatives: [String]
         let needsReview: Bool
     }
 
@@ -13,6 +15,8 @@ enum Recognition {
         let text: String
         let confidence: Float
         let box: CGRect
+        var other: String? = nil
+        var spaced: [String] = []
     }
 
     static func read(_ data: Data) throws -> String { try scan(data).text }
@@ -28,6 +32,7 @@ enum Recognition {
         else { throw CocoaError(.fileReadCorruptFile) }
 
         let original = try lines(in: image)
+        try Task.checkCancellation()
         let context = CIContext(options: [.cacheIntermediates: false])
         let sourceImage = CIImage(cgImage: image)
         // The second pass isolates letter shapes from color and paper shadows. Never spell-correct ciphertext.
@@ -68,7 +73,57 @@ enum Recognition {
             }
         }
         needsReview = needsReview || merged.contains { $0.confidence < 0.50 }
-        return Scan(text: layout(merged), needsReview: needsReview)
+        try Task.checkCancellation()
+        let asRead = layout(original)
+        let primary = layout(merged)
+        var candidates: [ScanHypotheses.Hypothesis] = []
+        func add(_ text: String, _ evidence: ScanHypotheses.Evidence, hint: Int = 0) {
+            guard !text.isEmpty, text != primary, !candidates.contains(where: { $0.text == text }) else { return }
+            candidates.append(.init(text: text, evidence: evidence, hint: hint))
+        }
+        let reliableLength = max(merged.reduce(0) { $0 + $1.text.filter(\.isLetter).count },
+                                 alternate.reduce(0) { $0 + $1.text.filter(\.isLetter).count })
+        let maybeSymbols = reliableLength < 9 || looksLikeCodeMarks(primary)
+        let corrected = (needsReview || maybeSymbols) ? correctedPage(image, context: context) : nil
+        if maybeSymbols, !Task.isCancelled {
+            var ink = readInk(image)
+            if let corrected, ink.first.map({ $0.score < 65 }) ?? true {
+                ink += readInk(corrected)
+            }
+            for item in ink.sorted(by: { $0.score > $1.score }).prefix(3) {
+                add(item.code, .ink, hint: min(18, max(0, item.score / 6)))
+            }
+            let symbols = normalizeMorse(primary)
+            if symbols != primary { add(symbols, .vision) }
+        }
+        // Vision's accurate setting returns word-sized boxes for digits inside one
+        // glued token. The fast setting returns actual glyph boxes, so use it only
+        // for the geometry check and keep accurate recognition for ordinary text.
+        if looksNumeric(primary) || looksNumeric(layout(alternate)) {
+            let digitImage = corrected ?? image
+            if let digitLines = try? lines(in: digitImage, level: .fast) {
+                for i in 0..<3 {
+                    add(layout(digitLines, text: {
+                        $0.spaced.indices.contains(i) ? $0.spaced[i] : $0.text
+                    }), .digitGeometry, hint: 9)
+                }
+                add(layout(digitLines), .digitGeometry, hint: 5)
+            }
+        }
+        add(asRead, .vision)
+        add(layout(alternate), .vision)
+        add(layout(merged, text: { $0.other ?? $0.text }), .vision)
+        add(layout(alternate, text: { $0.other ?? $0.text }), .vision)
+        if let corrected, let page = try? lines(in: corrected) {
+            add(layout(page), .vision, hint: 5)
+        }
+        // Keep the clean primary path fast when Vision passes agree and there was no visual split.
+        guard !candidates.isEmpty else {
+            return Scan(text: primary, asRead: asRead, alternatives: [], needsReview: needsReview)
+        }
+        let decision = ScanHypotheses.select(primary: primary, candidates: candidates, uncertain: needsReview)
+        return Scan(text: decision.selected, asRead: asRead, alternatives: decision.alternatives,
+                    needsReview: decision.needsReview)
     }
 
     private static func enhance(_ input: CIImage, context: CIContext) -> CIImage {
@@ -128,22 +183,109 @@ enum Recognition {
                 y: (rect.minY + b.minY * rect.height) / h,
                 width: b.width * rect.width / w,
                 height: b.height * rect.height / h
-            ))
+            ), other: line.other, spaced: line.spaced)
         }
     }
 
-    private static func lines(in image: CGImage, minimumTextHeight: Float = 0.008) throws -> [Line] {
+    private static func lines(in image: CGImage, minimumTextHeight: Float = 0.008,
+                              level: VNRequestTextRecognitionLevel = .accurate) throws -> [Line] {
         let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = level
         request.usesLanguageCorrection = false
         request.automaticallyDetectsLanguage = false
         request.recognitionLanguages = ["en-US", "de-DE"]
         request.minimumTextHeight = minimumTextHeight
         try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
-            return Line(text: candidate.string, confidence: candidate.confidence, box: observation.boundingBox)
+            let ranked = observation.topCandidates(3)
+            guard let candidate = ranked.first else { return nil }
+            let other = ranked.dropFirst().first {
+                $0.string != candidate.string && $0.confidence + 0.18 >= candidate.confidence
+            }?.string
+            return Line(text: candidate.string, confidence: candidate.confidence, box: observation.boundingBox,
+                        other: other, spaced: level == .fast ? spacedDigits(candidate) : [])
         }
+    }
+
+    private static func spacedDigits(_ candidate: VNRecognizedText) -> [String] {
+        let text = candidate.string
+        guard text.count <= 200, text.filter(\.isNumber).count >= 3,
+              text.allSatisfy({ $0.isNumber || " /,-".contains($0) }) else { return [] }
+        var glyphs: [ScanHypotheses.Digit] = []
+        for i in text.indices {
+            let c = text[i]
+            if c.isNumber {
+                guard let box = try? candidate.boundingBox(for: i..<text.index(after: i)) else { return [] }
+                glyphs.append(.init(value: c, minX: Double(box.boundingBox.minX), maxX: Double(box.boundingBox.maxX)))
+            } else {
+                glyphs.append(.init(value: c, minX: 0, maxX: 0))
+            }
+        }
+        return ScanHypotheses.spacedNumbers(glyphs)
+    }
+
+    private static func normalizeMorse(_ input: String) -> String {
+        String(input.map { c in
+            if "·•∙⋅".contains(c) { return "." }
+            if "−–—‐‑".contains(c) { return "-" }
+            return c
+        })
+    }
+
+    private static func looksNumeric(_ input: String) -> Bool {
+        let glyphs = input.filter { !$0.isWhitespace }
+        let digits = glyphs.filter(\.isNumber).count
+        return digits >= 3 && digits * 3 >= glyphs.count * 2
+    }
+
+    private static func looksLikeCodeMarks(_ input: String) -> Bool {
+        let marks = normalizeMorse(input).filter { ".-/".contains($0) }.count
+        let count = input.filter { !$0.isWhitespace }.count
+        return marks > 0 && marks * 2 >= count
+    }
+
+    private static func correctedPage(_ image: CGImage, context: CIContext) -> CGImage? {
+        let request = VNDetectRectanglesRequest()
+        request.minimumConfidence = 0.70
+        request.minimumSize = 0.26
+        request.minimumAspectRatio = 0.36
+        request.maximumObservations = 2
+        request.quadratureTolerance = 32
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil,
+              let page = request.results?.filter({
+                  let box = $0.boundingBox
+                  return box.width * box.height >= 0.20 && box.width * box.height < 0.93
+                      && box.contains(CGPoint(x: 0.5, y: 0.5))
+              }).max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height })
+        else { return nil }
+        let source = CIImage(cgImage: image)
+        func corner(_ p: CGPoint) -> CIVector {
+            CIVector(x: p.x * source.extent.width, y: p.y * source.extent.height)
+        }
+        let corrected = source.applyingFilter("CIPerspectiveCorrection", parameters: [
+            "inputTopLeft": corner(page.topLeft), "inputTopRight": corner(page.topRight),
+            "inputBottomLeft": corner(page.bottomLeft), "inputBottomRight": corner(page.bottomRight),
+        ])
+        guard corrected.extent.width >= 32, corrected.extent.height >= 32,
+              corrected.extent.width <= 4600, corrected.extent.height <= 4600 else { return nil }
+        return context.createCGImage(corrected, from: corrected.extent.integral)
+    }
+
+    static func readInk(_ image: CGImage) -> [MorseInk.Candidate] {
+        let scale = min(1.0, 1440.0 / Double(max(image.width, image.height)))
+        let width = Int(Double(image.width) * scale), height = Int(Double(image.height) * scale)
+        guard width >= 32, height >= 32, let color = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        let rendered = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let bitmap = CGContext(data: raw.baseAddress, width: width, height: height,
+                                         bitsPerComponent: 8, bytesPerRow: width * 4, space: color,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return false }
+            bitmap.interpolationQuality = .high
+            bitmap.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return rendered ? MorseInk.read(rgba: buffer, width: width, height: height) : []
     }
 
     private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
@@ -152,7 +294,7 @@ enum Recognition {
         return intersection.isNull || smaller == 0 ? 0 : (intersection.width * intersection.height) / smaller
     }
 
-    private static func layout(_ lines: [Line]) -> String {
+    private static func layout(_ lines: [Line], text: (Line) -> String = { $0.text }) -> String {
         var rows: [[Line]] = []
         for line in lines.sorted(by: { $0.box.midY > $1.box.midY }) {
             if let index = rows.firstIndex(where: { row in
@@ -165,7 +307,7 @@ enum Recognition {
             }
         }
         return rows.map { row in
-            row.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " ")
+            row.sorted { $0.box.minX < $1.box.minX }.map(text).joined(separator: " ")
         }.joined(separator: "\n")
     }
 

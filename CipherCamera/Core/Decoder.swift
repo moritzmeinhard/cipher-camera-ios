@@ -116,7 +116,12 @@ enum Decoder {
                     else { return nil }
                     result.append(Character(UnicodeScalar(64 + n)!))
                 } else {
-                    guard let ch = morse[String(token)] else { return nil }
+                    let normalized = String(token.map { char in
+                        if "·•∙⋅".contains(char) { return Character(".") }
+                        if "−–—‐‑".contains(char) { return Character("-") }
+                        return char
+                    })
+                    guard let ch = morse[normalized] else { return nil }
                     result.append(ch)
                 }
                 count += 1

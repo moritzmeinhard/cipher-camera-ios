@@ -10,6 +10,7 @@ import SwiftUI
     @Published var input = ""
     @Published var report = Report(status: .empty)
     @Published var scanNeedsReview = false
+    @Published var photoReadings: [String] = []
     @Published var savedID: UUID?
     let history = ScanHistory()
     private var job: Task<Void, Never>?
@@ -23,6 +24,7 @@ import SwiftUI
         problem = nil
         original = nil
         scanNeedsReview = false
+        photoReadings = []
         savedID = nil
         raw = ""
         input = ""
@@ -37,16 +39,20 @@ import SwiftUI
         }
         camera.stop()
         scanNeedsReview = false
+        photoReadings = []
         savedID = nil
         original = data
         stage = .reading
         job = Task {
             do {
-                let scan = try await Task.detached(priority: .userInitiated) { try Recognition.scan(data) }.value
+                let worker = Task.detached(priority: .userInitiated) { try Recognition.scan(data) }
+                let scan = try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                                 onCancel: { worker.cancel() })
                 guard !Task.isCancelled else { return }
-                raw = scan.text
+                raw = scan.asRead
+                photoReadings = scan.alternatives
                 scanNeedsReview = scan.needsReview
-                evaluate(scan.text)
+                evaluate(scan.text, automatic: true)
             } catch {
                 guard !Task.isCancelled else { return }
                 report = Report(status: .empty)
@@ -67,7 +73,8 @@ import SwiftUI
         }
     }
 
-    func evaluate(_ text: String) {
+    func evaluate(_ text: String, automatic: Bool = false) {
+        if !automatic { scanNeedsReview = false }
         camera.stop()
         stage = .reading
         input = text

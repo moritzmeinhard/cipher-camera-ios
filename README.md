@@ -49,7 +49,7 @@ Kein Vigenère, keine freie monoalphabetische Substitution, kein Pigpen, keine B
 ## Technik und Datenschutz
 
 - `Capture/` umfasst AVFoundation und Apple Vision mit ausgeschalteter Sprachkorrektur. Das Foto bleibt unverändert. Vision erhält eine ausgerichtete Arbeitskopie mit maximal 3.000 Pixeln Kantenlänge.
-- `Session.swift` verwaltet Aufnahme, Import, OCR, manuelle Eingabe und Abbruch. Texteingaben überspringen die Bilderkennung. Zwei lokale OCR-Durchläufe lesen das Original und eine kontrastverstärkte Arbeitskopie. Ciphertext wird dabei nicht sprachlich korrigiert.
+- `Session.swift` verwaltet Aufnahme, Import, OCR, manuelle Eingabe und Abbruch. Texteingaben überspringen die Bilderkennung. Das lokale Vision-Modell vergleicht Original, kontrastverstärkte und bei Bedarf perspektivisch entzerrte Auslesungen. Eine separate Bildanalyse erkennt Morsezeichen anhand ihrer Form und Abstände. Auffällige visuelle Lücken zwischen Ziffern erzeugen begrenzte Varianten, keine geratenen Trennzeichen. Ciphertext wird dabei nicht sprachlich korrigiert.
 - `Core/` enthält die begrenzten Verfahren und die Sprachbewertung. `Interface/` enthält die SwiftUI-Ansichten.
 - Kein Konto, Server, Analyse-SDK, keine Netzwerkanfragen und kein LLM. Nur auf ausdrückliches Speichern legt Cipher Originalfoto, Klartext, Ausgangstext und Methode zusammen im lokalen Verlauf ab. Verlaufseinträge sind vom Gerätebackup ausgeschlossen und einzeln löschbar. Der iOS-Fotopicker kann iCloud-Inhalte beziehen; für Tests ohne Netz lokale Fotos verwenden.
 - „Neue Aufnahme“ verwirft den aktuellen Fall. Das ist keine Garantie für sicheres Löschen von Arbeitsspeicher, Betriebssystem-Caches oder Tastaturdaten.

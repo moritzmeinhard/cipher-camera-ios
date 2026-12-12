@@ -74,7 +74,7 @@ struct Results: View {
         VStack(alignment: .leading, spacing: 16) {
             Label(
                 model.report.status == .format ? "Nur das Format passt" :
-                    (model.scanNeedsReview && model.raw == model.input ? "Mögliche Lesart · OCR bitte prüfen" : "Plausible Lesart"),
+                    (model.scanNeedsReview ? "Mögliche Lesart · OCR bitte prüfen" : "Plausible Lesart"),
                 systemImage: "text.viewfinder"
             )
             .font(.subheadline.weight(.medium)).foregroundStyle(.white)
@@ -113,7 +113,7 @@ struct Results: View {
                             .textSelection(.enabled)
                     }.padding(.vertical, 8)
                 }
-                if model.scanNeedsReview && model.raw == model.input {
+                if model.scanNeedsReview {
                     Label("Die Texterkennung ist an manchen Stellen unsicher. Vergleiche den Text mit dem Foto.",
                           systemImage: "viewfinder").font(.subheadline).foregroundStyle(Color.quiet)
                 }

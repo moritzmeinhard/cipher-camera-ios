@@ -41,6 +41,15 @@ struct Editor: View {
                         if model.original != nil && draft != model.raw {
                             Button("OCR-Text wiederherstellen") { draft = model.raw }.frame(minHeight: 44)
                         }
+                        if !model.photoReadings.isEmpty {
+                            Menu("Andere Foto-Auslese wählen") {
+                                ForEach(model.photoReadings, id: \.self) { option in
+                                    Button(String(option.prefix(66)).replacingOccurrences(of: "\n", with: " ")) {
+                                        draft = option
+                                    }
+                                }
+                            }.frame(minHeight: 44)
+                        }
                         if draft.utf8.count > Decoder.limit {
                             Text("Maximal 4.096 UTF-8-Bytes").foregroundStyle(.white)
                         }
