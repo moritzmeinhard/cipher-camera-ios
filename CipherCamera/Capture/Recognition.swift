@@ -87,10 +87,25 @@ enum Recognition {
         let corrected = (needsReview || maybeSymbols) ? correctedPage(image, context: context) : nil
         if maybeSymbols, !Task.isCancelled {
             var ink = readInk(image)
-            if let corrected, ink.first.map({ $0.score < 65 }) ?? true {
-                ink += readInk(corrected)
+            if !clearInkLead(ink), !Task.isCancelled {
+                // Dim or slightly blurred photos can erase the smallest dots at the same
+                // threshold that cleanly reads the longer strokes. Probe a brighter copy.
+                let bright = sourceImage.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: 0.65])
+                if let rendered = context.createCGImage(bright, from: sourceImage.extent) {
+                    ink += readInk(rendered)
+                }
             }
-            for item in ink.sorted(by: { $0.score > $1.score }).prefix(3) {
+            if !clearInkLead(ink), !Task.isCancelled {
+                let sharp = sourceImage.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: [
+                    kCIInputRadiusKey: 2.5, kCIInputIntensityKey: 1.55,
+                ]).cropped(to: sourceImage.extent)
+                if let rendered = context.createCGImage(sharp, from: sourceImage.extent) {
+                    ink += readInk(rendered)
+                }
+                if let corrected { ink += readInk(corrected) }
+            }
+            var seenInk = Set<String>()
+            for item in ink.sorted(by: { $0.score > $1.score }).filter({ seenInk.insert($0.reading).inserted }).prefix(3) {
                 // Keep the evidence margin between visually supported layouts. Dividing
                 // the score erased useful differences such as extra orphan marks.
                 add(item.code, .ink, hint: min(100, max(0, item.score)))
@@ -271,6 +286,13 @@ enum Recognition {
         guard corrected.extent.width >= 32, corrected.extent.height >= 32,
               corrected.extent.width <= 4600, corrected.extent.height <= 4600 else { return nil }
         return context.createCGImage(corrected, from: corrected.extent.integral)
+    }
+
+    private static func clearInkLead(_ candidates: [MorseInk.Candidate]) -> Bool {
+        let ranked = candidates.sorted { $0.score > $1.score }
+        guard let best = ranked.first, best.score >= 55 else { return false }
+        let rival = ranked.first { $0.reading != best.reading }
+        return rival.map { best.score - $0.score >= 10 } ?? true
     }
 
     static func readInk(_ image: CGImage) -> [MorseInk.Candidate] {
