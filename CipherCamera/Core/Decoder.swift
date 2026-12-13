@@ -1,6 +1,6 @@
 import Foundation
 
-enum CipherMethod: Hashable {
+enum CipherMethod: Hashable, Codable {
     case caesar(Int)
     case binary(Int), decimal
     case vigenere, beaufort, columnar, playfair, autokey

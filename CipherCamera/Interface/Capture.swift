@@ -116,8 +116,6 @@ struct Capture: View {
 
                     }.frame(width: 86, height: 86)
                     Text("Aufnehmen").font(.footnote.weight(.semibold))
-                        .scaleEffect(abs(controlDegrees) == 90 ? 0.83 : 1)
-                        .rotationEffect(.degrees(Double(controlDegrees)))
                         .frame(height: 44)
                 }
             }.frame(maxWidth: .infinity).disabled(camera.busy || camera.state != .ready)
@@ -136,7 +134,7 @@ struct Capture: View {
             Image(systemName: icon).font(.system(size: 24, weight: .regular))
                 .frame(width: 54, height: 54).frame(height: 86)
             Text(title).font(.footnote).foregroundStyle(Color.quiet)
-                .rotationEffect(.degrees(Double(controlDegrees))).frame(height: 44)
+                .frame(height: 44)
         }.contentShape(Rectangle())
     }
 }

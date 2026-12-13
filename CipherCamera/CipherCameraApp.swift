@@ -41,6 +41,8 @@ struct Root: View {
                         Text(model.original == nil ? "Text wird geprüft …" : "Foto wird gelesen …")
                         Button("Abbrechen") { model.reset() }.frame(minHeight: 44)
                     }
+                case .keyChoice:
+                    keyChoice
                 case .result:
                     Results(model: model, panel: $panel)
                 }
@@ -54,13 +56,28 @@ struct Root: View {
                 case .manual:
                     ManualCheck(text: model.input, initial: model.report.suggestions.first.map { Decoder.ManualGroup($0.id) })
                 case .key:
-                    let hint = Decoder.keyHint(for: model.input, report: model.report)
-                    ManualCheck(text: model.input, initial: hint?.group, keysOnly: true)
+                    let context = model.stage == .keyChoice ? Report(status: .unknown) : model.report
+                    let hint = Decoder.keyHint(for: model.input, report: context)
+                    let restored: KeyInputDraft? = model.confirmedReading.map { reading in
+                        let block: Int?
+                        if case .bifid(let period) = reading.id { block = period } else { block = nil }
+                        return KeyInputDraft(value: "", method: Decoder.ManualGroup(reading.id), period: block)
+                    }
+                    Sheet(title: "Mit Schlüssel entschlüsseln") {
+                        KeyForm(source: model.input, initial: hint?.group, allowsMethodPicker: true,
+                                draft: model.keyDraft ?? restored) { reading, draft in
+                            panel = nil
+                            model.confirm(reading, using: draft)
+                        }
+                    }
                 case .history:
-                    HistoryGallery(history: model.history) { data, region in
+                    HistoryGallery(history: model.history, recheck: { data, region in
                         panel = nil
                         model.photo(data, region: region)
-                    }
+                    }, resume: { data, saved in
+                        panel = nil
+                        model.restore(saved, photo: data)
+                    })
                 case .image:
                     if let data = model.original {
                         Original(data: data, current: model.photoRegion) { region in
@@ -89,6 +106,38 @@ struct Root: View {
         }
         .privacyCover()
     }
+
+    private var keyChoice: some View {
+        VStack(spacing: 0) {
+            HStack {
+                RoundAction(icon: "chevron.left", label: "Zurück zur Aufnahme") { model.reset() }
+                Spacer()
+                Text("Analyse").font(.headline)
+                Spacer()
+                Color.clear.frame(width: 44, height: 44)
+            }.padding(.horizontal, 20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Image(systemName: "key").font(.title)
+                    Text("Ist ein Schlüssel bekannt?").font(.largeTitle.bold()).accessibilityIdentifier("key-choice")
+                    Text("Mit einem bekannten Schlüssel prüft Cipher passende Verfahren. Ohne Schlüssel startet die normale Analyse.")
+                        .foregroundStyle(Color.quiet)
+                    if Decoder.canUseKeyword(model.input) {
+                        PrimaryAction(title: "Schlüssel eingeben", icon: "key") { panel = .key }
+                            .accessibilityIdentifier("choose-key")
+                    } else {
+                        Text("Für die hinterlegten Schlüsselverfahren werden Buchstaben im Ausgangstext benötigt.")
+                            .foregroundStyle(Color.quiet)
+                    }
+                    Button("Kein Schlüssel vorhanden") { model.continueWithoutKey() }
+                        .frame(maxWidth: .infinity, minHeight: 44).accessibilityIdentifier("no-key")
+                    Button("Erkannten Text korrigieren", systemImage: "pencil") { panel = .edit }
+                        .frame(minHeight: 44).accessibilityIdentifier("key-choice-edit")
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }.defaultScrollAnchor(.center)
+        }
+    }
+
 }
 
 extension Color {

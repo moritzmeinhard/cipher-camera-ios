@@ -15,7 +15,17 @@ struct Results: View {
             }.padding(.horizontal, 20).padding(.top, 5).padding(.bottom, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    if let best = model.report.suggestions.first {
+                    if let confirmed = model.confirmedReading {
+                        reading(confirmed, confirmed: true)
+                        if model.savedID != nil {
+                            Label("Im Verlauf gespeichert", systemImage: "checkmark")
+                                .font(.subheadline).foregroundStyle(Color.quiet).accessibilityIdentifier("confirmed-saved")
+                        } else if model.original != nil {
+                            Button("Erneut im Verlauf speichern", systemImage: "tray.and.arrow.down") {
+                                model.saveConfirmed()
+                            }.frame(minHeight: 44)
+                        }
+                    } else if let best = model.report.suggestions.first {
                         reading(best)
                         if let data = model.original, model.report.status == .plausible {
                             Button {
@@ -43,7 +53,9 @@ struct Results: View {
                     }
                     if Decoder.canUseKeyword(model.input) {
                         Divider()
-                        if let hint = Decoder.keyHint(for: model.input, report: model.report) {
+                        if model.confirmedReading != nil {
+                            checkButton("Schlüssel oder Verfahren ändern", panel: .key, id: "key-check")
+                        } else if let hint = Decoder.keyHint(for: model.input, report: model.report) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(hint.explanation).font(.subheadline).foregroundStyle(Color.quiet)
                                     .accessibilityIdentifier("key-hint")
@@ -70,6 +82,10 @@ struct Results: View {
                 .padding(.horizontal, 22).padding(.vertical, 12).accessibilityIdentifier("again")
         }.alert("Scan konnte nicht gespeichert werden", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
+        }.alert("Lesart übernommen, Verlauf nicht gespeichert", isPresented: $model.historySaveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Du kannst die Speicherung in der Übersicht erneut versuchen.")
         }
     }
 
@@ -86,7 +102,7 @@ struct Results: View {
     }
 
     private var manualTitle: String? {
-        guard !model.input.isEmpty, model.input.utf8.count <= Decoder.limit else { return nil }
+        guard model.confirmedReading == nil, !model.input.isEmpty, model.input.utf8.count <= Decoder.limit else { return nil }
         if let method = model.report.suggestions.first?.id {
             let group = Decoder.ManualGroup(method)
             return model.report.status == .plausible && group.hasVariants ? group.rawValue + " manuell prüfen" : nil
@@ -94,10 +110,10 @@ struct Results: View {
         return "Verfahren manuell prüfen"
     }
 
-    private func reading(_ item: Reading) -> some View {
+    private func reading(_ item: Reading, confirmed: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(
-                model.report.status == .format ? "Nur das Format passt" :
+                confirmed ? "Bestätigte Lesart" : model.report.status == .format ? "Nur das Format passt" :
                     (model.scanNeedsReview ? "Mögliche Lesart · OCR bitte prüfen" : "Plausible Lesart"),
                 systemImage: "text.viewfinder"
             )
@@ -109,7 +125,10 @@ struct Results: View {
                 Text(item.id.category + "  /  " + item.id.name)
                     .font(.subheadline.monospaced().weight(.medium))
                 Text(item.id.step).foregroundStyle(Color.quiet)
-                if model.report.status == .plausible {
+                if confirmed {
+                    Text("Mit eingegebenem Schlüssel berechnet. Die Lesart wurde von dir übernommen.")
+                        .foregroundStyle(Color.quiet)
+                } else if model.report.status == .plausible {
                     Text(item.reason).foregroundStyle(Color.quiet)
                 }
             }.font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -118,25 +137,24 @@ struct Results: View {
 
     private var source: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Ausgangstext").font(.headline)
-                Spacer()
-                Button {
-                    panel = .edit
-                } label: {
-                    Label("Ändern", systemImage: "pencil").font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                }.accessibilityIdentifier("edit")
-            }
-            if !model.input.isEmpty {
-                Text(model.input).font(.body.monospaced()).textSelection(.enabled)
-            }
+            DisclosureGroup("Ausgangstext") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(model.input.isEmpty ? "Kein Text erkannt" : model.input)
+                        .font(.body.monospaced()).textSelection(.enabled).accessibilityIdentifier("source-text")
+                    Button {
+                        panel = .edit
+                    } label: {
+                        Label("Ändern", systemImage: "pencil").font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    }.accessibilityIdentifier("edit")
+                    if model.original != nil, model.raw != model.input {
+                        DisclosureGroup("Unveränderte OCR-Auslese") {
+                            Text(model.raw.isEmpty ? "Kein Text erkannt" : model.raw).font(.body.monospaced())
+                                .textSelection(.enabled)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+            }.accessibilityIdentifier("source-disclosure")
             if let data = model.original, let photo = UIImage(data: data) {
-                if model.raw != model.input {
-                    DisclosureGroup("Unveränderte OCR-Auslese") {
-                        Text(model.raw.isEmpty ? "Kein Text erkannt" : model.raw).font(.body.monospaced())
-                            .textSelection(.enabled)
-                    }.padding(.vertical, 8)
-                }
                 if model.scanNeedsReview {
                     Label("Die Texterkennung ist an manchen Stellen unsicher. Vergleiche den Text mit dem Foto.",
                           systemImage: "viewfinder").font(.subheadline).foregroundStyle(Color.quiet)

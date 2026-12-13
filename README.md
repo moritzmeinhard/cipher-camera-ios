@@ -10,8 +10,8 @@ Cipher hilft, fotografierte handschriftliche oder gedruckte Zeichen zu untersuch
 
 1. **Erfassen.** Foto aufnehmen oder importieren. Für bereits transkribierte Zeichen kannst du Text direkt eingeben.
 2. **Ausgangsmaterial prüfen.** Vergleiche die erkannte Zeichenfolge mit dem Foto. Störenden Text kannst du über **Originalfoto → Zuschneiden → Erneut prüfen** ausschließen. Das Originalbild wird dabei nicht verändert.
-3. **Lesarten vergleichen.** Cipher zeigt, ob lediglich ein Format passt, ob eine Lesart plausibel ist oder ob mehrere Möglichkeiten offenbleiben. Prüfe zweifelhafte Zeichen und Trennungen am Original.
-4. **Bekannten Schlüssel einsetzen.** Gib einen vorliegenden Schlüssel ein. Cipher kann ein passendes klassisches Verfahren vorschlagen und erlaubt die manuelle Wahl, wenn der Text keine klare Zuordnung zulässt. Ein lesbares Ergebnis bestätigt weder das Verfahren noch den Schlüssel.
+3. **Schlüssel wählen.** Nach einem Foto fragt Cipher vor der Auswertung, ob ein Schlüssel bekannt ist. Ohne Schlüssel startet die automatische Prüfung. Mit Schlüssel kann Cipher ein passendes Verfahren vorschlagen; die Methode bleibt wählbar.
+4. **Lesart übernehmen.** Mit „Lesart bestätigen“ erscheint eine mit Schlüssel berechnete Lesart in der Übersicht und wird bei Fotos im lokalen Verlauf abgelegt. Schlüssel oder Verfahren lassen sich später erneut prüfen. Ein lesbares Ergebnis bestätigt weder das Verfahren noch den Schlüssel. Der Ausgangstext lässt sich bei Bedarf aufklappen.
 
 Die Kamera unterstützt Aufnahmen im Hoch- und Querformat. Der Bildausschnitt füllt die Vorschau. Ein Drittelraster hilft bei der Ausrichtung, ohne den analysierten Bildbereich vorzugeben.
 
@@ -28,7 +28,7 @@ Bifid benötigt zusätzlich die Periode. Beim automatischen Vergleich wird eine 
 ## Grenzen und Datenschutz
 
 - Die Analyse läuft auf dem Gerät. Cipher benötigt kein Konto, hat keinen Analyse-Server und lädt keine Fotos oder Schlüssel hoch. Der iOS-Fotopicker kann bei Bedarf Fotos aus iCloud beziehen.
-- Nur ausdrücklich gespeicherte Analysen landen im lokalen Verlauf. Der eingegebene Schlüssel wird nicht im Verlauf abgelegt.
+- Eine Analyse wird nur beim Speichern oder bei „Lesart bestätigen“ im lokalen Verlauf abgelegt. Schlüssel bleiben nur während der aktuellen Analyse im Speicher. Beim späteren Öffnen eines gespeicherten Scans müssen sie erneut eingegeben werden.
 - OCR-Fehler, kurze Texte, unbekannte Eigennamen und nicht unterstützte Varianten können zu falschen oder fehlenden Lesarten führen. Cipher bewertet keine Echtheit, dokumentiert keine Beweismittelkette und liefert keine gerichtsfeste Auswertung.
 - Der Umfang beschränkt sich auf klassische Verfahren und Textkodierungen. Cipher bricht keine moderne Verschlüsselung, prüft keine Passwörter und greift nicht auf fremde Systeme zu. Analysiere nur eigenes oder freigegebenes Material.
 

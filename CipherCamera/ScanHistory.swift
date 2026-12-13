@@ -7,6 +7,7 @@ struct SavedScan: Codable, Identifiable {
     let plaintext: String
     let method: String
     let source: String
+    var confirmedMethod: CipherMethod? = nil
 }
 
 @MainActor final class ScanHistory: ObservableObject {
@@ -41,14 +42,24 @@ struct SavedScan: Codable, Identifiable {
         }
     }
 
-    func save(photo: Data, plaintext: String, method: String, source: String) throws -> UUID {
+    func save(photo: Data, plaintext: String, method: String, source: String,
+              confirmed: CipherMethod? = nil, replacing id: UUID? = nil) throws -> UUID {
         guard !unavailable else { throw CocoaError(.fileWriteUnknown) }
-        let entry = SavedScan(id: UUID(), date: .now, plaintext: plaintext, method: method, source: source)
+        let protection: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        if let index = scans.firstIndex(where: { $0.id == id }) {
+            let previous = scans[index]
+            let revised = SavedScan(id: previous.id, date: previous.date, plaintext: plaintext, method: method,
+                                    source: source, confirmedMethod: confirmed)
+            try JSONEncoder().encode(revised).write(to: folder(for: previous).appending(path: "scan.json"), options: protection)
+            scans[index] = revised
+            return previous.id
+        }
+        let entry = SavedScan(id: UUID(), date: .now, plaintext: plaintext, method: method, source: source,
+                              confirmedMethod: confirmed)
         let temporary = root.appending(path: "." + entry.id.uuidString, directoryHint: .isDirectory)
         let destination = folder(for: entry)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let protection: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
         try photo.write(to: temporary.appending(path: "original.image"), options: protection)
         try JSONEncoder().encode(entry).write(to: temporary.appending(path: "scan.json"), options: protection)
         try FileManager.default.moveItem(at: temporary, to: destination)

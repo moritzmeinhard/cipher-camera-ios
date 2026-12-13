@@ -65,6 +65,35 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(decoded.exists)
     }
 
+    func testConfirmedKeyedReadingReplacesUnknownResultAndKeepsSourceCollapsed() {
+        let source = "LXFOPVEFRNHR"
+        scanText(source)
+        let enter = app.buttons["key-check"]
+        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+        enter.tap()
+        let field = app.secureTextFields["key-input"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("LEMON")
+        app.buttons["apply-key"].tap()
+        let confirm = app.buttons["confirm-key-reading"]
+        if !confirm.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        let answer = app.staticTexts["answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        XCTAssertEqual(answer.label, "ATTACKATDAWN")
+        XCTAssertTrue(app.staticTexts["Bestätigte Lesart"].exists)
+        XCTAssertFalse(app.staticTexts["Kein plausibler Treffer"].exists)
+        XCTAssertFalse(app.staticTexts[source].exists)
+        let disclosure = app.descendants(matching: .any)["source-disclosure"].firstMatch
+        if !disclosure.isHittable { app.swipeUp() }
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        disclosure.tap()
+        XCTAssertTrue(app.staticTexts[source].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["key-check"].label, "Schlüssel oder Verfahren ändern")
+    }
+
     func testBeaufortPickerRejectsInvalidKeyAndAllowsChangingIt() {
         scanText("LLTOLBETLNPR")
         let enter = app.buttons["key-check"]
@@ -118,7 +147,7 @@ final class FlowTests: XCTestCase {
         let output = app.staticTexts["key-output"]
         XCTAssertTrue(output.waitForExistence(timeout: 5))
         XCTAssertEqual(output.label, "WEAREDISCOVEREDFLEEATONCE")
-        XCTAssertTrue(app.staticTexts["EVLNACDTESEAROFODEECWIREE"].exists)
+        XCTAssertFalse(app.staticTexts["EVLNACDTESEAROFODEECWIREE"].exists)
         XCTAssertFalse(app.buttons["save-scan"].exists)
     }
 
@@ -183,7 +212,7 @@ final class FlowTests: XCTestCase {
         app.buttons["apply-key"].tap()
         XCTAssertTrue(output.waitForExistence(timeout: 5))
         XCTAssertNotEqual(output.label, "DASROTETOR")
-        XCTAssertTrue(app.staticTexts["CSKMOPRTZX"].exists)
+        XCTAssertFalse(app.staticTexts["CSKMOPRTZX"].exists)
     }
 
     func testAutokeyUsesItsOwnMethodAndClearsKeyOnSwitch() {

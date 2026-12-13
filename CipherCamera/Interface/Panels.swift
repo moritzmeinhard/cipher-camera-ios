@@ -62,9 +62,10 @@ struct Editor: View {
                 }.scrollDismissesKeyboard(.interactively)
             }
             PrimaryAction(
-                title: model.stage == .result ? "Erneut prüfen" : "Text prüfen", icon: "text.magnifyingglass"
+                title: model.stage == .keyChoice ? "Übernehmen" : (model.stage == .result ? "Erneut prüfen" : "Text prüfen"), icon: "text.magnifyingglass"
             ) {
-                model.evaluate(draft)
+                if model.stage == .keyChoice { model.editBeforeKeyChoice(draft) }
+                else { model.evaluate(draft) }
                 dismiss()
             }
             .disabled(
@@ -101,7 +102,7 @@ struct Guide: View {
                     )
                     Text("Mit Schlüssel entschlüsseln").font(.headline)
                     Text(
-                        "Wähle Vigenère oder klassisches Beaufort und gib das Schlüsselwort aus dem Rätsel ein. Nur A–Z zählen für den Schlüssel. Auch mit einem falschen Schlüssel entsteht Text."
+                        "Nach einem Foto kannst du einen bekannten Schlüssel eingeben oder ohne Schlüssel prüfen. Auch ein falscher Schlüssel kann einen lesbaren Text ergeben. Übernimm eine Lesart erst nach deiner Prüfung."
                     )
                     Text("Bei der Spaltentransposition kannst du ein Schlüsselwort oder die Reihenfolge der Spalten aus dem Rätsel eingeben. Leerraum wird übersprungen.")
                     Text("Zweiergruppen können auf Playfair hindeuten. Für das Quadrat brauchst du das Schlüsselwort. I und J teilen ein Feld, mögliche Füllbuchstaben bleiben im Ergebnis.")
@@ -113,7 +114,7 @@ struct Guide: View {
                     )
                     Text("Verlauf").font(.headline)
                     Text(
-                        "Nur über „Im Verlauf speichern“ bleiben Foto, Klartext und Methode lokal in Cipher. Du kannst gespeicherte Scans wieder öffnen und löschen. Der Systemfotopicker kann Bilder aus iCloud beziehen. Für den Offlinebetrieb wähle lokale Fotos."
+                        "Über „Im Verlauf speichern“ oder „Lesart bestätigen“ bleiben Foto, Lesart und Methode lokal in Cipher. Du kannst gespeicherte Scans wieder öffnen und löschen. Der Systemfotopicker kann Bilder aus iCloud beziehen. Für den Offlinebetrieb wähle lokale Fotos."
                     )
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
             }

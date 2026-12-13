@@ -4,6 +4,7 @@ import SwiftUI
 struct HistoryGallery: View {
     @ObservedObject var history: ScanHistory
     let recheck: (Data, PhotoRegion) -> Void
+    let resume: (Data, SavedScan) -> Void
     @State private var selection: SavedScan?
     @State private var pendingDelete: SavedScan?
     @State private var deletionError = false
@@ -38,7 +39,7 @@ struct HistoryGallery: View {
             SavedScanDetail(scan: entry, url: history.photo(for: entry), delete: {
                 selection = nil
                 pendingDelete = entry
-            }, recheck: recheck).privacyCover()
+            }, recheck: recheck, resume: resume).privacyCover()
         }
         .alert("Scan löschen?", isPresented: Binding(
             get: { pendingDelete != nil && selection == nil },
@@ -104,6 +105,7 @@ private struct SavedScanDetail: View {
     let url: URL
     let delete: () -> Void
     let recheck: (Data, PhotoRegion) -> Void
+    let resume: (Data, SavedScan) -> Void
     @State private var data: Data?
     @State private var showOriginal = false
     var body: some View {
@@ -120,6 +122,11 @@ private struct SavedScanDetail: View {
                     Text(scan.date, format: .dateTime.day().month().year().hour().minute())
                         .font(.subheadline).foregroundStyle(Color.quiet)
                     DisclosureGroup("Ausgangstext") { Text(scan.source).textSelection(.enabled) }
+                    if let data {
+                        Button(scan.confirmedMethod == nil ? "Mit Schlüssel prüfen" : "Schlüssel oder Verfahren ändern",
+                               systemImage: "key") { resume(data, scan) }
+                            .frame(minHeight: 44).accessibilityIdentifier("resume-key-analysis")
+                    }
                     Button("Scan löschen", systemImage: "trash", action: delete)
                         .frame(minHeight: 44)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)

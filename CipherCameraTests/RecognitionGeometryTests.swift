@@ -81,7 +81,7 @@ final class RecognitionGeometryTests: XCTestCase {
         XCTAssertTrue(Recognition.shouldReadInk(""))
     }
 
-    @MainActor func testPhotoAutomaticallyReachesTheParkWithoutManualDecode() async throws {
+    @MainActor func testPhotoReachesTheParkAfterChoosingNoKey() async throws {
         let config = UIGraphicsImageRendererFormat()
         config.scale = 1
         let photo = UIGraphicsImageRenderer(size: CGSize(width: 1280, height: 840), format: config).pngData { ctx in
@@ -98,6 +98,13 @@ final class RecognitionGeometryTests: XCTestCase {
         session.photo(photo)
         let deadline = ContinuousClock.now.advanced(by: .seconds(45))
         while session.stage == .reading, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(session.stage, .keyChoice)
+        XCTAssertTrue(session.report.suggestions.isEmpty)
+        session.continueWithoutKey()
+        let analysisDeadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while session.stage == .reading, ContinuousClock.now < analysisDeadline {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(session.stage, .result)

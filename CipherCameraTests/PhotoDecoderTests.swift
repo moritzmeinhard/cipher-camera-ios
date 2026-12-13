@@ -5,7 +5,7 @@ import XCTest
 
 final class PhotoDecoderTests: XCTestCase {
     /// Exercise the same entry point as the picker and camera. No method is selected.
-    @MainActor func testDecimalASCIIRunsAfterPhotoWithoutAnotherAction() async throws {
+    @MainActor func testPhotoAsksForKeyBeforeAutomaticDecimalAnalysis() async throws {
         let source = "72 69 76 76 79"
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -27,6 +27,13 @@ final class PhotoDecoderTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertNil(model.problem)
+        XCTAssertEqual(model.stage, .keyChoice)
+        XCTAssertTrue(model.report.suggestions.isEmpty)
+        model.continueWithoutKey()
+        let analysisDeadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while model.stage == .reading, ContinuousClock.now < analysisDeadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertEqual(model.stage, .result)
         XCTAssertEqual(model.original, data)
         XCTAssertEqual(model.input, source)

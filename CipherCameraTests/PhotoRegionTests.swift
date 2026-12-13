@@ -37,7 +37,14 @@ final class PhotoRegionTests: XCTestCase {
         let model = Session()
         model.photo(data, region: bottom)
         for _ in 0..<240 {
-            if model.stage == .result { break }
+            if model.stage == .keyChoice { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.stage, .keyChoice)
+        XCTAssertTrue(model.report.suggestions.isEmpty)
+        model.continueWithoutKey()
+        let analysisDeadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while model.stage == .reading, ContinuousClock.now < analysisDeadline {
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(model.stage, .result)

@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The puzzle key and its output live only for this check, outside the scan and its history.
+/// Raw keys are kept only in the current session, not in the local history.
 struct KeyForm: View {
     let source: String
     let initial: Decoder.ManualGroup?
     let allowsMethodPicker: Bool
+    let confirmation: ((Reading, KeyInputDraft) -> Void)?
     @State private var selected: Decoder.ManualGroup?
     @State private var key = ""
     @State private var revealed = false
@@ -15,11 +16,15 @@ struct KeyForm: View {
     private enum Field { case key, period }
     @FocusState private var focused: Field?
 
-    init(source: String, initial: Decoder.ManualGroup?, allowsMethodPicker: Bool) {
+    init(source: String, initial: Decoder.ManualGroup?, allowsMethodPicker: Bool,
+         draft: KeyInputDraft? = nil, confirmation: ((Reading, KeyInputDraft) -> Void)? = nil) {
         self.source = source
         self.initial = initial
         self.allowsMethodPicker = allowsMethodPicker
-        _selected = State(initialValue: allowsMethodPicker ? nil : initial)
+        self.confirmation = confirmation
+        _selected = State(initialValue: draft?.method ?? (allowsMethodPicker ? nil : initial))
+        _key = State(initialValue: draft?.value ?? "")
+        _period = State(initialValue: draft?.period.map(String.init) ?? "")
     }
 
     private var suggestedGroup: Decoder.ManualGroup? {
@@ -97,10 +102,20 @@ struct KeyForm: View {
                     Text(reading.id.step).font(.subheadline).foregroundStyle(Color.quiet)
                     Text("Die App kann den Schlüssel nicht bestätigen.")
                         .font(.subheadline).foregroundStyle(Color.quiet)
+                    if let confirmation {
+                        PrimaryAction(title: "Lesart bestätigen", icon: "checkmark") {
+                            let method = Decoder.ManualGroup(reading.id)
+                            let period: Int?
+                            if case .bifid(let size) = reading.id { period = size } else { period = nil }
+                            confirmation(reading, KeyInputDraft(value: key, method: method, period: period))
+                        }.accessibilityIdentifier("confirm-key-reading")
+                    }
                 }
                 Divider()
-                Text("Ausgangstext").font(.headline)
-                Text(source).font(.body.monospaced()).textSelection(.enabled)
+                DisclosureGroup("Ausgangstext") {
+                    Text(source).font(.body.monospaced()).textSelection(.enabled)
+                        .accessibilityIdentifier("key-source-text")
+                }.accessibilityIdentifier("key-source-disclosure")
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(22)
         }
