@@ -3,7 +3,9 @@ import SwiftUI
 /// The puzzle key and its output live only for this check, outside the scan and its history.
 struct KeyForm: View {
     let source: String
-    let group: Decoder.ManualGroup
+    let initial: Decoder.ManualGroup?
+    let allowsMethodPicker: Bool
+    @State private var selected: Decoder.ManualGroup?
     @State private var key = ""
     @State private var revealed = false
     @State private var reading: Reading?
@@ -13,9 +15,51 @@ struct KeyForm: View {
     private enum Field { case key, period }
     @FocusState private var focused: Field?
 
+    init(source: String, initial: Decoder.ManualGroup?, allowsMethodPicker: Bool) {
+        self.source = source
+        self.initial = initial
+        self.allowsMethodPicker = allowsMethodPicker
+        _selected = State(initialValue: allowsMethodPicker ? nil : initial)
+    }
+
+    private var suggestedGroup: Decoder.ManualGroup? {
+        suggestion.map { Decoder.ManualGroup($0.id) } ?? initial
+    }
+
+    private var group: Decoder.ManualGroup? { selected ?? suggestedGroup }
+
+    private var orderedMethods: [Decoder.ManualGroup] {
+        let keyed = Decoder.ManualGroup.allCases.filter(\.needsKey)
+        guard let suggestedGroup else { return keyed }
+        return [suggestedGroup] + keyed.filter { $0 != suggestedGroup }
+    }
+
+    private var methodPicker: some View {
+        Picker("Verfahren", selection: Binding(
+            get: { selected },
+            set: { value in
+                selected = value
+                reading = nil
+                problem = nil
+                focused = nil
+            }
+        )) {
+            if let first = suggestedGroup {
+                Text(first.rawValue).tag(Optional(first))
+            }
+            Text(suggestedGroup.map { "Automatisch · " + $0.rawValue } ?? "Automatisch")
+                .tag(Decoder.ManualGroup?.none)
+            ForEach(orderedMethods.filter { $0 != suggestedGroup }) { method in
+                Text(method.rawValue).tag(Optional(method))
+            }
+        }.pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityIdentifier("key-method")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if allowsMethodPicker { methodPicker }
                 keyField
                 if group == .bifid { periodField }
                 if let problem {
@@ -31,10 +75,11 @@ struct KeyForm: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Methodenhinweis: " + suggestion.id.name, systemImage: "magnifyingglass")
                             .font(.subheadline.weight(.medium)).accessibilityIdentifier("key-method-hint")
-                        Text("Mit diesem Schlüssel ergibt dieses Verfahren die deutlich lesbarste Lesart. Das ist kein Nachweis.")
+                        Text("Der Schlüssel oder der lesbare Text passt zu diesem Verfahren. Das ist kein Nachweis.")
                             .font(.footnote).foregroundStyle(Color.quiet)
                         if reading?.id != suggestion.id {
                             Button("Vorgeschlagene Lesart anzeigen") {
+                                selected = Decoder.ManualGroup(suggestion.id)
                                 reading = suggestion
                                 problem = nil
                             }.frame(minHeight: 44).accessibilityIdentifier("apply-key-suggestion")
@@ -60,12 +105,19 @@ struct KeyForm: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(22)
         }
         .scrollDismissesKeyboard(.interactively)
+        .task(id: key) {
+            guard allowsMethodPicker, !isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            suggestion = recommendation()
+        }
     }
 
     private var keyTitle: String {
         switch group {
         case .columnar: "Wort oder Spaltenfolge"
         case .autokey: "Startwort"
+        case .none: "Schlüssel eingeben"
         default: "Schlüsselwort"
         }
     }
@@ -83,7 +135,10 @@ struct KeyForm: View {
         if group == .columnar {
             return "Gib ein Wort mit 2 bis 32 Buchstaben oder die Spaltenfolge ein. Bei 3 1 4 2 kommt Spalte 3 zuerst."
         }
-        return "Gib das Schlüsselwort aus dem Rätsel ein. Erlaubt sind 1 bis 64 Buchstaben von A bis Z."
+        if selected == nil && suggestion == nil && initial == nil {
+            return "Gib den bekannten Schlüssel ein. Cipher prüft, welches Verfahren passt, und hält sich ohne klare Hinweise zurück."
+        }
+        return "Gib das Schlüsselwort ein. Erlaubt sind 1 bis 64 Buchstaben von A bis Z."
     }
 
     private var isEmpty: Bool { key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -149,13 +204,31 @@ struct KeyForm: View {
         .background(Color(white: 0.115))
     }
 
+    private var blockLength: Int? {
+        let digits = period.trimmingCharacters(in: .whitespacesAndNewlines)
+        return digits.utf8.count <= 4 && digits.utf8.allSatisfy { (48...57).contains($0) } ? Int(digits) : nil
+    }
+
+    private func recommendation() -> Reading? {
+        Decoder.keyedFormatSuggestion(source, key: key) ??
+            Decoder.keyedSuggestion(source, key: key, period: selected == .bifid ? blockLength : nil)
+    }
+
     private func apply() {
         focused = nil
-        let digits = period.trimmingCharacters(in: .whitespacesAndNewlines)
-        let length = digits.utf8.count <= 4 && digits.utf8.allSatisfy { (48...57).contains($0) } ? Int(digits) : nil
-        suggestion = Decoder.keyedSuggestion(source, key: key, period: length)
+        suggestion = allowsMethodPicker ? recommendation() : nil
         do {
-            reading = try Decoder.keyed(source, group: group, key: key, period: length)
+            if let selected {
+                reading = try Decoder.keyed(source, group: selected, key: key, period: blockLength)
+            } else if let suggestion {
+                reading = suggestion
+            } else if let initial {
+                reading = try Decoder.keyed(source, group: initial, key: key, period: blockLength)
+            } else {
+                reading = nil
+                problem = "Kein Verfahren lässt sich mit diesem Schlüssel zuverlässig vorschlagen. Prüfe den Schlüssel oder wähle das Verfahren oben."
+                return
+            }
             problem = nil
         } catch {
             reading = nil

@@ -5,8 +5,8 @@ Eine native iPhone-App zur lokalen Analyse klassischer Verschlüsselungen und Te
 ## Start
 
 1. ZIP entpacken und `CipherCamera.xcodeproj` in Xcode öffnen. Das gemeinsame Schema heißt `CipherCamera`. Es gibt keine Paketabhängigkeiten und keinen Generator für das Projekt.
-2. Einen iPhone-Simulator wählen und mit ⌘R starten. Getestete Werkzeugversionen sind Xcode 27.2 und Swift 6.4.2. Das Deployment Target ist iOS 17, die iPhone-App unterstützt Hochformat und beide Querformate.
-3. Auf dem iPhone öffnet Cipher direkt die Live-Kamera, sobald die Systemfreigabe erteilt wurde. Im Simulator ein Foto importieren oder Text eingeben. Die Vorschau zeigt das Bild ohne Zielrahmen. Auf Geräten mit Blitz schaltet das Blitzsymbol den Fotoblitz beim Auslösen ein oder aus.
+2. Einen iPhone-Simulator wählen und mit ⌘R starten. Getestete Werkzeugversionen sind Xcode 27.2 und Swift 6.4.2. Das Deployment Target ist iOS 17, die Kameraoberfläche behält beim Drehen ihr Layout. Symbole und Beschriftungen drehen mit, die Aufnahme unterstützt Querformat.
+3. Auf dem iPhone öffnet Cipher direkt die Live-Kamera, sobald die Systemfreigabe erteilt wurde. Im Simulator ein Foto importieren oder Text eingeben. Die Vorschau füllt den Bildbereich randlos und zeigt ein Drittelraster, aber keinen Zielrahmen. Auf Geräten mit Blitz schaltet das Blitzsymbol den Fotoblitz beim Auslösen ein oder aus.
 4. Für ein eigenes Bild „Foto“ wählen. „Text“ öffnet den Editor mit der üblichen iOS-Einfügefunktion. Keine Zwischenablage wird automatisch gelesen.
 5. Die Auswertung zeigt das plausibelste Ergebnis, den Weg und den Ausgangstext. „Ändern“ und „Erneut prüfen“ starten die Analyse der Korrektur. Öffne über die Miniatur das Originalfoto. Unter „Zuschneiden“ einen Rahmen um die relevante Stelle ziehen und „Erneut prüfen“ wählen. Du kannst das Bild auch in 90-Grad-Schritten drehen. Das Original bleibt unverändert. Bei Abweichungen zwischen Analyse- und OCR-Text lässt sich die unbearbeitete Auslese der letzten Prüfung anzeigen und zurückholen.
 

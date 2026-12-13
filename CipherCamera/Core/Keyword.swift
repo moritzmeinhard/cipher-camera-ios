@@ -39,6 +39,16 @@ extension Decoder {
         return best.reading
     }
 
+    /// The spelling of a key establishes compatibility, not the original cipher.
+    /// A valid explicit permutation is specific to the supported columnar method.
+    static func keyedFormatSuggestion(_ source: String, key: String) -> Reading? {
+        let compact = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard compact.first?.isNumber == true,
+              compact.allSatisfy({ ($0.isASCII && $0.isNumber) || $0.isWhitespace || $0 == "," })
+        else { return nil }
+        return try? keyed(source, group: .columnar, key: key)
+    }
+
     enum KeyIssue: LocalizedError {
         case keyword, noLetters, tooLong, wrongMethod
         case columnKey, order, tooManyColumns

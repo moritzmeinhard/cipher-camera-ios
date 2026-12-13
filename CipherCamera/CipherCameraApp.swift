@@ -55,7 +55,7 @@ struct Root: View {
                     ManualCheck(text: model.input, initial: model.report.suggestions.first.map { Decoder.ManualGroup($0.id) })
                 case .key:
                     let hint = Decoder.keyHint(for: model.input, report: model.report)
-                    ManualCheck(text: model.input, initial: hint?.group ?? .vigenere, keysOnly: true)
+                    ManualCheck(text: model.input, initial: hint?.group, keysOnly: true)
                 case .history:
                     HistoryGallery(history: model.history) { data, region in
                         panel = nil

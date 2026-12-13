@@ -55,6 +55,20 @@ final class PhotoRegionTests: XCTestCase {
         XCTAssertEqual(try PhotoRegion(rect: PhotoRegion.full, turns: 0).data(from: data), data)
     }
 
+    @MainActor func testOnlyControlsTurnRelativeToTheFixedPortraitCanvas() {
+        XCTAssertEqual(Capture.controlRotation(for: .portrait), 0)
+        XCTAssertEqual(Capture.controlRotation(for: .landscapeLeft), 90)
+        XCTAssertEqual(Capture.controlRotation(for: .landscapeRight), -90)
+        XCTAssertNil(Capture.controlRotation(for: .faceUp))
+        XCTAssertNil(Capture.controlRotation(for: .unknown))
+    }
+
+    func testExplicitNumericKeyRecommendsOnlyValidColumnOrder() {
+        XCTAssertEqual(Decoder.keyedFormatSuggestion("EVLNACDTESEAROFODEECWIREE", key: "532461")?.id, .columnar)
+        XCTAssertNil(Decoder.keyedFormatSuggestion("EVLNACDTESEAROFODEECWIREE", key: "532464"))
+        XCTAssertNil(Decoder.keyedFormatSuggestion("LXFOPVEFRNHR", key: "LEMON"))
+    }
+
     func testKeySuggestionOnlyWithDistinctReadableResult() {
         XCTAssertEqual(Decoder.keyedSuggestion("LXFOPVEFRNHR", key: "LEMON")?.id, .vigenere)
         XCTAssertEqual(Decoder.keyedSuggestion("QNXEPVYTWTWP", key: "QUEENLY")?.id, .autokey)

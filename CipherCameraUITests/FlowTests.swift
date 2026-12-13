@@ -245,20 +245,42 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["save-scan"].exists)
     }
 
-    func testCameraControlsFitBothLandscapeDirections() {
+    func testCameraCanvasDoesNotShiftOnDeviceRotation() {
+        XCUIDevice.shared.orientation = .portrait
         defer { XCUIDevice.shared.orientation = .portrait }
+        let shutter = app.buttons["shutter"]
+        let mark = app.staticTexts["Cipher"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 10))
+        let shutterCenter = shutter.frame.midX
+        let markFrame = mark.frame
         for orientation: UIDeviceOrientation in [.landscapeLeft, .landscapeRight] {
             XCUIDevice.shared.orientation = orientation
-            let shot = app.buttons["shutter"]
-            XCTAssertTrue(shot.waitForExistence(timeout: 10))
             let window = app.windows.firstMatch
-            XCTAssertTrue(NSPredicate { _, _ in window.frame.width > window.frame.height }
-                .evaluate(with: window) || XCTWaiter.wait(for: [XCTNSPredicateExpectation(
-                    predicate: NSPredicate { _, _ in window.frame.width > window.frame.height },
-                    object: window)], timeout: 10) == .completed)
-            XCTAssertTrue(window.frame.contains(shot.frame))
+            XCTAssertGreaterThan(window.frame.height, window.frame.width)
+            XCTAssertTrue(window.frame.contains(shutter.frame))
+            XCTAssertEqual(shutter.frame.midX, shutterCenter, accuracy: 3)
+            XCTAssertEqual(mark.frame.midX, markFrame.midX, accuracy: 3)
+            XCTAssertEqual(mark.frame.midY, markFrame.midY, accuracy: 3)
             XCTAssertTrue(app.buttons["input"].isHittable)
         }
+    }
+
+    func testNumericKeyAutomaticallyRecommendsColumnarAndDecodes() {
+        scanText("EVLNACDTESEAROFODEECWIREE")
+        let enter = app.buttons["key-check"]
+        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+        enter.tap()
+        let field = app.secureTextFields["key-input"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("532461")
+        XCTAssertTrue(app.staticTexts["key-method-hint"].waitForExistence(timeout: 7))
+        let picker = app.descendants(matching: .any)["key-method"].firstMatch
+        XCTAssertTrue(picker.label.contains("Spaltentransposition") || (picker.value as? String ?? "").contains("Spaltentransposition"))
+        app.buttons["apply-key"].tap()
+        let result = app.staticTexts["key-output"]
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertEqual(result.label, "WEAREDISCOVEREDFLEEATONCE")
     }
 
     func testHistoryAndNoDemoOnSimulator() {

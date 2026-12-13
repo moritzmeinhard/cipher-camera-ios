@@ -140,13 +140,16 @@ struct ManualCheck: View {
     var body: some View {
         let title = initial.map { $0.rawValue + " manuell prüfen" } ?? "Verfahren manuell prüfen"
         Sheet(title: keysOnly ? "Mit Schlüssel entschlüsseln" : title) {
-            if initial == nil || keysOnly {
+            if keysOnly {
+                KeyForm(source: text, initial: initial, allowsMethodPicker: true)
+            } else {
+            if initial == nil {
                 Picker("Verfahren", selection: $selected) {
-                    if !keysOnly { Text("Verfahren wählen").tag(Decoder.ManualGroup?.none) }
+                    Text("Verfahren wählen").tag(Decoder.ManualGroup?.none)
                     ForEach(groups) { group in
                         Text(group.rawValue).tag(Optional(group))
                     }
-                }.accessibilityIdentifier(keysOnly ? "key-method" : "manual-method")
+                }.accessibilityIdentifier("manual-method")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 22)
             }
             if selected == .affine {
@@ -155,7 +158,7 @@ struct ManualCheck: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
             }
             if let selected, selected.needsKey {
-                KeyForm(source: text, group: selected).id(selected)
+                KeyForm(source: text, initial: selected, allowsMethodPicker: false).id(selected)
             } else if loading {
                 Spacer()
                 ProgressView()
@@ -172,7 +175,9 @@ struct ManualCheck: View {
                     }.padding(.vertical, 8)
                 }.listStyle(.plain)
             }
+            }
         }.task(id: selected) {
+            guard !keysOnly else { return }
             guard let group = selected, !group.needsKey else {
                 readings = []
                 loading = false

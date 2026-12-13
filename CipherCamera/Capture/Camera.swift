@@ -7,7 +7,6 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
     @Published private(set) var busy = false
     @Published private(set) var hasFlash = false
     @Published var flashEnabled = false
-    @Published private(set) var previewDevice: AVCaptureDevice?
     private var captureRotation: AVCaptureDevice.RotationCoordinator?
     private var configuredDevice: AVCaptureDevice?
     private(set) lazy var session = AVCaptureSession()
@@ -51,7 +50,6 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
                     guard requested, generation == tick else { return }
                     if ready, let device {
                         captureRotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
-                        previewDevice = device
                     }
                     hasFlash = supportsFlash
                     state = ready ? .ready : .unavailable
@@ -87,7 +85,6 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
         requested = false
         state = .idle
         captureRotation = nil
-        previewDevice = nil
         completion = nil
         captureID = nil
         busy = false
@@ -146,36 +143,30 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
 final class Preview: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+
+    // Only the capture output tracks gravity. The preview layer always fits the fixed portrait UI.
+    func keepPortraitCanvas() {
+        guard let connection = preview.connection, connection.isVideoRotationAngleSupported(90),
+              connection.videoRotationAngle != 90 else { return }
+        connection.videoRotationAngle = 90
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        keepPortraitCanvas()
+    }
 }
 
 struct Viewfinder: UIViewRepresentable {
     let session: AVCaptureSession
-    let device: AVCaptureDevice
-
-    final class Coordinator {
-        var rotation: AVCaptureDevice.RotationCoordinator?
-        var observation: NSKeyValueObservation?
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> Preview {
         let v = Preview()
         v.preview.session = session
-        v.preview.videoGravity = .resizeAspect
-        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: v.preview)
-        context.coordinator.rotation = rotation
-        context.coordinator.observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
-            [weak v] source, _ in
-            let angle = source.videoRotationAngleForHorizonLevelPreview
-            DispatchQueue.main.async {
-                if let connection = v?.preview.connection, connection.isVideoRotationAngleSupported(angle) {
-                    connection.videoRotationAngle = angle
-                }
-            }
-        }
+        v.preview.videoGravity = .resizeAspectFill
+        v.keepPortraitCanvas()
         return v
     }
 
-    func updateUIView(_ uiView: Preview, context: Context) {}
+    func updateUIView(_ uiView: Preview, context: Context) { uiView.keepPortraitCanvas() }
 }
