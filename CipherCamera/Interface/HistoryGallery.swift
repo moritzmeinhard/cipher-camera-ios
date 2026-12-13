@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HistoryGallery: View {
     @ObservedObject var history: ScanHistory
+    let recheck: (Data, PhotoRegion) -> Void
     @State private var selection: SavedScan?
     @State private var pendingDelete: SavedScan?
     @State private var deletionError = false
@@ -34,10 +35,10 @@ struct HistoryGallery: View {
         }
         .onAppear { history.reload() }
         .fullScreenCover(item: $selection) { entry in
-            SavedScanDetail(scan: entry, url: history.photo(for: entry)) {
+            SavedScanDetail(scan: entry, url: history.photo(for: entry), delete: {
                 selection = nil
                 pendingDelete = entry
-            }.privacyCover()
+            }, recheck: recheck).privacyCover()
         }
         .alert("Scan löschen?", isPresented: Binding(
             get: { pendingDelete != nil && selection == nil },
@@ -102,6 +103,7 @@ private struct SavedScanDetail: View {
     let scan: SavedScan
     let url: URL
     let delete: () -> Void
+    let recheck: (Data, PhotoRegion) -> Void
     @State private var data: Data?
     @State private var showOriginal = false
     var body: some View {
@@ -128,7 +130,12 @@ private struct SavedScanDetail: View {
             data = await Task.detached(priority: .utility) { try? Data(contentsOf: path) }.value
         }
         .fullScreenCover(isPresented: $showOriginal) {
-            if let data { Original(data: data).privacyCover() }
+            if let data {
+                Original(data: data) { region in
+                    showOriginal = false
+                    recheck(data, region)
+                }.privacyCover()
+            }
         }
     }
 }

@@ -24,6 +24,21 @@ extension Decoder {
         return KeyHint(group: .playfair, explanation: "Die Buchstabenpaare könnten zu Playfair passen.")
     }
 
+    /// Try only the supplied key across supported methods. Never claim that it
+    /// proves the method, never guess a Bifid period, and abstain on ties.
+    static func keyedSuggestion(_ source: String, key: String, period: Int? = nil) -> Reading? {
+        guard source.utf8.count <= 640, !key.isEmpty else { return nil }
+        let scored: [(reading: Reading, evidence: Int)] = ManualGroup.allCases.compactMap { group in
+            guard group.needsKey,
+                  let reading = try? keyed(source, group: group, key: key, period: period),
+                  let evidence = Language.keyedEvidence(reading.text) else { return nil }
+            return (reading, evidence)
+        }.sorted { $0.evidence > $1.evidence }
+        guard let best = scored.first,
+              scored.count < 2 || best.evidence - scored[1].evidence >= 8 else { return nil }
+        return best.reading
+    }
+
     enum KeyIssue: LocalizedError {
         case keyword, noLetters, tooLong, wrongMethod
         case columnKey, order, tooManyColumns

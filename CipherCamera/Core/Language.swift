@@ -23,6 +23,41 @@ enum Language {
         "der die den ein ich sch che ung gen ten ent ver ter cht ste und ine ben nde ern the ing ion and you tha ere her for thi hat"
             .split(separator: " ").map(String.init))
 
+    /// Conservative word evidence for comparing a small set of user-keyed outputs.
+    /// No score for short strings or fragments justified only by letter frequency.
+    static func keyedEvidence(_ text: String) -> Int? {
+        let dictionary = words.union(["attack", "dawn", "gold", "stump", "hide", "flee", "discovered",
+                                      "zurück", "zurueck", "signal", "bleib", "fenster"])
+        let tokens = text.lowercased().split { !$0.isLetter }.map(String.init)
+        let count = tokens.reduce(0) { $0 + $1.count }
+        guard (10...512).contains(count) else { return nil }
+
+        func partition(_ word: String) -> Int? {
+            let letters = Array(word)
+            if dictionary.contains(word) { return word.count >= 3 ? 1 : 0 }
+            guard (8...96).contains(letters.count) else { return nil }
+            var paths: [Int?] = Array(repeating: nil, count: letters.count + 1)
+            paths[0] = 0
+            for i in letters.indices {
+                guard let matches = paths[i] else { continue }
+                for n in 2...min(14, max(2, letters.count - i)) where i + n <= letters.count {
+                    if dictionary.contains(String(letters[i..<(i + n)])) {
+                        paths[i + n] = max(paths[i + n] ?? 0, matches + (n >= 3 ? 1 : 0))
+                    }
+                }
+            }
+            return paths.last ?? nil
+        }
+
+        var covered = 0
+        var hits = 0
+        for token in tokens {
+            if let matches = partition(token) { covered += token.count; hits += matches }
+        }
+        guard hits >= 2, covered >= 10, covered * 5 >= count * 4 else { return nil }
+        return covered * 3 + min(hits, 8)
+    }
+
     static func sample(_ text: String) -> Sample {
         let tokens = text.lowercased().split { !$0.isLetter }.map(String.init)
         var examples = [String]()

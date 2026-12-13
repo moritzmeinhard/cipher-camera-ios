@@ -56,9 +56,18 @@ struct Root: View {
                 case .key:
                     let hint = Decoder.keyHint(for: model.input, report: model.report)
                     ManualCheck(text: model.input, initial: hint?.group ?? .vigenere, keysOnly: true)
-                case .history: HistoryGallery(history: model.history)
+                case .history:
+                    HistoryGallery(history: model.history) { data, region in
+                        panel = nil
+                        model.photo(data, region: region)
+                    }
                 case .image:
-                    if let data = model.original { Original(data: data) }
+                    if let data = model.original {
+                        Original(data: data, current: model.photoRegion) { region in
+                            panel = nil
+                            model.photo(data, region: region)
+                        }
+                    }
                 }
             }.preferredColorScheme(.dark).tint(.white).background(.black).privacyCover()
         }

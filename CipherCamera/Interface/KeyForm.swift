@@ -7,6 +7,7 @@ struct KeyForm: View {
     @State private var key = ""
     @State private var revealed = false
     @State private var reading: Reading?
+    @State private var suggestion: Reading?
     @State private var problem: String?
     @State private var period = ""
     private enum Field { case key, period }
@@ -26,6 +27,20 @@ struct KeyForm: View {
                 PrimaryAction(title: "Entschlüsseln", icon: "key", action: apply)
                     .disabled(isEmpty).opacity(isEmpty ? 0.55 : 1)
                     .accessibilityIdentifier("apply-key")
+                if let suggestion {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Methodenhinweis: " + suggestion.id.name, systemImage: "magnifyingglass")
+                            .font(.subheadline.weight(.medium)).accessibilityIdentifier("key-method-hint")
+                        Text("Mit diesem Schlüssel ergibt dieses Verfahren die deutlich lesbarste Lesart. Das ist kein Nachweis.")
+                            .font(.footnote).foregroundStyle(Color.quiet)
+                        if reading?.id != suggestion.id {
+                            Button("Vorgeschlagene Lesart anzeigen") {
+                                reading = suggestion
+                                problem = nil
+                            }.frame(minHeight: 44).accessibilityIdentifier("apply-key-suggestion")
+                        }
+                    }
+                }
                 if let reading {
                     Divider()
                     Text(reading.reason).font(.subheadline.weight(.medium))
@@ -83,6 +98,7 @@ struct KeyForm: View {
                     .accessibilityLabel("Periode in Buchstaben").accessibilityIdentifier("key-period")
                     .onChange(of: period) { _, _ in
                         reading = nil
+                        suggestion = nil
                         problem = nil
                     }
                 Button("Ganzer Text") {
@@ -111,6 +127,7 @@ struct KeyForm: View {
             .privacySensitive()
             .onChange(of: key) { _, _ in
                 reading = nil
+                suggestion = nil
                 problem = nil
             }
             .onSubmit {
@@ -134,9 +151,10 @@ struct KeyForm: View {
 
     private func apply() {
         focused = nil
+        let digits = period.trimmingCharacters(in: .whitespacesAndNewlines)
+        let length = digits.utf8.count <= 4 && digits.utf8.allSatisfy { (48...57).contains($0) } ? Int(digits) : nil
+        suggestion = Decoder.keyedSuggestion(source, key: key, period: length)
         do {
-            let digits = period.trimmingCharacters(in: .whitespacesAndNewlines)
-            let length = digits.utf8.count <= 4 && digits.utf8.allSatisfy { (48...57).contains($0) } ? Int(digits) : nil
             reading = try Decoder.keyed(source, group: group, key: key, period: length)
             problem = nil
         } catch {

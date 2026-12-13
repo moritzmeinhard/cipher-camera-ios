@@ -29,7 +29,11 @@ struct Editor: View {
                                     }
                             }.accessibilityLabel("Vollständiges Originalfoto ansehen")
                                 .fullScreenCover(isPresented: $fullPhoto) {
-                                    Original(data: data).preferredColorScheme(.dark).tint(.white).privacyCover()
+                                    Original(data: data, current: model.photoRegion) { region in
+                                        fullPhoto = false
+                                        dismiss()
+                                        model.photo(data, region: region)
+                                    }.preferredColorScheme(.dark).tint(.white).privacyCover()
                                 }
                         }
                         TextEditor(text: $draft).font(.body.monospaced()).focused($active)
@@ -185,7 +189,10 @@ struct ManualCheck: View {
 
     private var groups: [Decoder.ManualGroup] {
         let allowsKey = Decoder.canUseKeyword(text)
-        return Decoder.ManualGroup.allCases.filter { $0.needsKey ? allowsKey : !keysOnly }
+        return Decoder.ManualGroup.allCases.filter { group in
+            if group == .caesar { return !keysOnly && initial == .caesar }
+            return group.needsKey ? allowsKey : !keysOnly
+        }
     }
 
     private var visibleReadings: [Reading] {
@@ -197,34 +204,6 @@ struct ManualCheck: View {
     }
 }
 
-struct Original: View {
-    let data: Data
-    @State private var zoom: CGFloat = 1
-    @GestureState private var magnification: CGFloat = 1
-    var body: some View {
-        Sheet(title: "Originalfoto") {
-            if let image = UIImage(data: data) {
-                GeometryReader { geo in
-                    let fit = min(geo.size.width / image.size.width, geo.size.height / image.size.height)
-                    let scale = min(5, max(1, zoom * magnification))
-                    ScrollView([.horizontal, .vertical]) {
-                        Image(uiImage: image).resizable()
-                            .frame(width: image.size.width * fit * scale, height: image.size.height * fit * scale)
-                            .frame(minWidth: geo.size.width, minHeight: geo.size.height)
-                            .accessibilityLabel("Originalfoto")
-                    }.defaultScrollAnchor(.center)
-                        .simultaneousGesture(
-                            MagnifyGesture().updating($magnification) { value, state, _ in
-                                state = value.magnification
-                            }
-                            .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) })
-                }
-                Button(zoom == 1 ? "Vergrößern" : "Ganzes Bild") { zoom = zoom == 1 ? 2.5 : 1 }.frame(
-                    minHeight: 44)
-            }
-        }
-    }
-}
 
 struct Sheet<Content: View>: View {
     let title: String

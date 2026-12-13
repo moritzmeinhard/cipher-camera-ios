@@ -1,14 +1,14 @@
 # Cipher
 
-Eine native iPhone-App für klassische Rätselcodes. Sie prüft Fotos und Texte direkt auf dem Gerät. Eine plausible Lesart ist ein Hinweis für das Rätsel. Sie eignet sich weder als Beweis noch zur Identifikation von Personen.
+Eine native iPhone-App zur lokalen Analyse klassischer Verschlüsselungen und Textkodierungen aus Fotos und Texteingaben. Eine plausible Lesart ist ein Anhaltspunkt, kein Beweis und kein Mittel zur Identifikation von Personen.
 
 ## Start
 
 1. ZIP entpacken und `CipherCamera.xcodeproj` in Xcode öffnen. Das gemeinsame Schema heißt `CipherCamera`. Es gibt keine Paketabhängigkeiten und keinen Generator für das Projekt.
-2. Einen iPhone-Simulator wählen und mit ⌘R starten. Getestete Werkzeugversionen sind Xcode 27.2 und Swift 6.4.2. Das Deployment Target ist iOS 17, die Oberfläche ist auf das iPhone im Hochformat ausgelegt.
-3. Auf dem iPhone öffnet Cipher direkt die Live-Kamera, sobald die Systemfreigabe erteilt wurde. Im Simulator ein Foto importieren oder Text eingeben. Auf Geräten mit Blitz schaltet das Blitzsymbol den Fotoblitz beim Auslösen ein oder aus.
+2. Einen iPhone-Simulator wählen und mit ⌘R starten. Getestete Werkzeugversionen sind Xcode 27.2 und Swift 6.4.2. Das Deployment Target ist iOS 17, die iPhone-App unterstützt Hochformat und beide Querformate.
+3. Auf dem iPhone öffnet Cipher direkt die Live-Kamera, sobald die Systemfreigabe erteilt wurde. Im Simulator ein Foto importieren oder Text eingeben. Die Vorschau zeigt das Bild ohne Zielrahmen. Auf Geräten mit Blitz schaltet das Blitzsymbol den Fotoblitz beim Auslösen ein oder aus.
 4. Für ein eigenes Bild „Foto“ wählen. „Text“ öffnet den Editor mit der üblichen iOS-Einfügefunktion. Keine Zwischenablage wird automatisch gelesen.
-5. Die Auswertung zeigt das plausibelste Ergebnis, den Weg und den Ausgangstext. „Ändern“ und „Erneut prüfen“ starten die Analyse der Korrektur. Das Originalbild bleibt über die Miniatur erreichbar. Bei Änderungen lässt sich der unveränderte OCR-Text anzeigen und zurückholen.
+5. Die Auswertung zeigt das plausibelste Ergebnis, den Weg und den Ausgangstext. „Ändern“ und „Erneut prüfen“ starten die Analyse der Korrektur. Öffne über die Miniatur das Originalfoto. Unter „Zuschneiden“ einen Rahmen um die relevante Stelle ziehen und „Erneut prüfen“ wählen. Du kannst das Bild auch in 90-Grad-Schritten drehen. Das Original bleibt unverändert. Bei Abweichungen zwischen Analyse- und OCR-Text lässt sich die unbearbeitete Auslese der letzten Prüfung anzeigen und zurückholen.
 
 ## Kostenlos auf dem eigenen iPhone testen
 
@@ -22,7 +22,7 @@ Das kostenlose Profil läuft nach sieben Tagen ab. Dann mit Xcode erneut bauen u
 
 ## Automatischer Suchraum
 
-Alle passenden Verfahren werden pro Eingabe einmal geprüft. Es gibt keine Verkettung. Die Analyse verarbeitet höchstens 4.096 UTF-8-Bytes und zeigt maximal fünf sprachlich nahe Vorschläge. Eine separate Liste enthält die 25 manuellen Cäsar-Lesarten von Texten mit A–Z.
+Alle passenden Verfahren werden pro Eingabe einmal geprüft. Es gibt keine Verkettung. Die Analyse verarbeitet höchstens 4.096 UTF-8-Bytes und zeigt maximal fünf sprachlich nahe Vorschläge. Die 25 manuellen Cäsar-Lesarten sind nur zugänglich, wenn Cäsar eine plausible Lesart liefert.
 
 | Verfahren | Genaue Variante |
 | --- | --- |
@@ -36,6 +36,7 @@ Alle passenden Verfahren werden pro Eingabe einmal geprüft. Es gibt keine Verke
 | Morse | Internationales A–Z und 0–9, Punkt und Bindestrich, Leerraum zwischen Zeichen. |
 | A1Z26 | 1–26, getrennt durch Leerraum, Komma oder Bindestrich. |
 | Hex | Ganze Bytepaare, optional Leerraum zwischen Bytegruppen, lesbarer UTF-8-Text. |
+| Binär- und Dezimal-ASCII | 7 oder 8 Bits je Gruppe oder durch Leerraum bzw. Kommas getrennte Dezimalzahlen. |
 | Base64 | Standardalphabet, kanonische Schreibweise einschließlich erforderlichem Padding, ohne innere Leerzeichen. Rückkodierung muss identisch sein. Lesbarer UTF-8-Text. |
 
 Bei Morse, Tap, A1Z26 und Polybius trennen Schrägstriche oder Zeilenumbrüche die Wörter. Ein- und Ausgabe werden nicht automatisch hintereinander erneut dekodiert. Bei den Buchstabenverfahren bleiben Umlaute außerhalb des A–Z-Alphabets unverändert.
@@ -44,11 +45,13 @@ Bei Morse, Tap, A1Z26 und Polybius trennen Schrägstriche oder Zeilenumbrüche d
 
 Eine kleine selbst erstellte deutsche und englische Wortliste und häufige Buchstabenfolgen ordnen die Kandidaten. Für zusammengezogene Wörter kann die Heuristik eine vollständige Aufteilung in bekannte Wörter erkennen. Es gibt keine Wahrscheinlichkeiten. Bei fast gleichem Rang, mehreren unklaren Formaten, zu wenig Text oder einem schon lesbaren Ausgangstext bleibt die App zurückhaltend. Eine eindeutige formale Umwandlung ohne sprachliche Bestätigung wird separat als „Nur das Format passt“ markiert. Unbekannte Eigennamen, andere Sprachen, sehr kurze Texte und OCR-Fehler können Treffer verhindern oder falsche Lesarten begünstigen.
 
-Kein Vigenère, keine freie monoalphabetische Substitution, kein Pigpen, keine Bildsymbolerkennung und keine allgemeine Transpositionssuche. Keine moderne Kryptografie, Passwörter, Hashes oder Zugriffe auf andere Systeme. Nur eigene oder freigegebene Rätsel verwenden.
+Über „Mit Schlüssel entschlüsseln“ lassen sich Vigenère, Beaufort, Spaltentransposition, Playfair, Bifid und Autokey mit einem bekannten Schlüssel prüfen. Gibt es nach Eingabe des Schlüssels eine deutlich lesbarere Lesart, nennt Cipher das Verfahren als Hinweis. Bei Gleichstand gibt es keinen Hinweis. Der ausgewählte Versuch wird nicht automatisch ersetzt, und Bifid erfordert eine angegebene Periode. Schlüssel werden nicht im Verlauf abgelegt.
+
+Keine freie monoalphabetische Substitution, kein Pigpen, keine Bildsymbolerkennung und keine allgemeine Transpositionssuche. Keine moderne Kryptografie, Passwörter, Hashes oder Zugriffe auf andere Systeme. Nur eigene oder zur Analyse freigegebene Texte verwenden.
 
 ## Technik und Datenschutz
 
-- `Capture/` umfasst AVFoundation und Apple Vision mit ausgeschalteter Sprachkorrektur. Das Foto bleibt unverändert. Vision erhält eine ausgerichtete Arbeitskopie mit maximal 3.000 Pixeln Kantenlänge.
+- `Capture/` umfasst AVFoundation und Apple Vision mit ausgeschalteter Sprachkorrektur. Das Foto bleibt unverändert. Vision erhält eine ausgerichtete Arbeitskopie; eine optionale Ausschnittprüfung wird getrennt vom Original verarbeitet.
 - `Session.swift` verwaltet Aufnahme, Import, OCR, manuelle Eingabe und Abbruch. Texteingaben überspringen die Bilderkennung. Das lokale Vision-Modell vergleicht Original, kontrastverstärkte und bei Bedarf perspektivisch entzerrte Auslesungen. Eine separate Bildanalyse erkennt Morsezeichen anhand ihrer Form und Abstände. Auffällige visuelle Lücken zwischen Ziffern erzeugen begrenzte Varianten, keine geratenen Trennzeichen. Ciphertext wird dabei nicht sprachlich korrigiert.
 - `Core/` enthält die begrenzten Verfahren und die Sprachbewertung. `Interface/` enthält die SwiftUI-Ansichten.
 - Kein Konto, Server, Analyse-SDK, keine Netzwerkanfragen und kein LLM. Nur auf ausdrückliches Speichern legt Cipher Originalfoto, Klartext, Ausgangstext und Methode zusammen im lokalen Verlauf ab. Verlaufseinträge sind vom Gerätebackup ausgeschlossen und einzeln löschbar. Der iOS-Fotopicker kann iCloud-Inhalte beziehen; für Tests ohne Netz lokale Fotos verwenden.

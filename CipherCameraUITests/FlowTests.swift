@@ -230,7 +230,12 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Kein plausibler Treffer"].waitForExistence(timeout: 10))
         app.buttons["manual-check"].tap()
         XCTAssertTrue(app.staticTexts["Verfahren manuell prüfen"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["manual-method"].firstMatch.exists)
+        let picker = app.descendants(matching: .any)["manual-method"].firstMatch
+        XCTAssertTrue(picker.exists)
+        picker.tap()
+        XCTAssertTrue(app.buttons["Atbash"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Cäsar"].exists)
+        app.buttons["Atbash"].tap()
         app.buttons["done"].tap()
         app.buttons["again"].tap()
         scanText("SVOOL DLIOW")
@@ -238,6 +243,22 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["answer"].label, "HELLO WORLD")
         XCTAssertFalse(app.buttons["manual-check"].exists)
         XCTAssertFalse(app.buttons["save-scan"].exists)
+    }
+
+    func testCameraControlsFitBothLandscapeDirections() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for orientation: UIDeviceOrientation in [.landscapeLeft, .landscapeRight] {
+            XCUIDevice.shared.orientation = orientation
+            let shot = app.buttons["shutter"]
+            XCTAssertTrue(shot.waitForExistence(timeout: 10))
+            let window = app.windows.firstMatch
+            XCTAssertTrue(NSPredicate { _, _ in window.frame.width > window.frame.height }
+                .evaluate(with: window) || XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+                    predicate: NSPredicate { _, _ in window.frame.width > window.frame.height },
+                    object: window)], timeout: 10) == .completed)
+            XCTAssertTrue(window.frame.contains(shot.frame))
+            XCTAssertTrue(app.buttons["input"].isHittable)
+        }
     }
 
     func testHistoryAndNoDemoOnSimulator() {

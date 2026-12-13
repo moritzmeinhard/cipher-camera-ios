@@ -89,7 +89,7 @@ struct Results: View {
         guard !model.input.isEmpty, model.input.utf8.count <= Decoder.limit else { return nil }
         if let method = model.report.suggestions.first?.id {
             let group = Decoder.ManualGroup(method)
-            return group.hasVariants ? group.rawValue + " manuell prüfen" : nil
+            return model.report.status == .plausible && group.hasVariants ? group.rawValue + " manuell prüfen" : nil
         }
         return "Verfahren manuell prüfen"
     }
@@ -147,7 +147,13 @@ struct Results: View {
                     HStack(spacing: 14) {
                         Image(uiImage: photo).resizable().scaledToFill()
                             .frame(width: 74, height: 60).clipped()
-                        Text("Originalfoto").font(.subheadline)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Originalfoto").font(.subheadline)
+                            if let region = model.photoRegion {
+                                Text(region.rect == PhotoRegion.full ? "Gedreht geprüft" : "Ausschnitt geprüft")
+                                    .font(.caption).foregroundStyle(Color.quiet)
+                            }
+                        }
                         Spacer()
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline)
                     }.padding(.vertical, 6)

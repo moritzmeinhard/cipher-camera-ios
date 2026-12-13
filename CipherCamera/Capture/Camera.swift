@@ -7,6 +7,9 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
     @Published private(set) var busy = false
     @Published private(set) var hasFlash = false
     @Published var flashEnabled = false
+    @Published private(set) var previewDevice: AVCaptureDevice?
+    private var captureRotation: AVCaptureDevice.RotationCoordinator?
+    private var configuredDevice: AVCaptureDevice?
     private(set) lazy var session = AVCaptureSession()
     private let queue = DispatchQueue(label: "CipherCamera.capture")
     private lazy var output = AVCapturePhotoOutput()
@@ -42,9 +45,14 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
                 if !configured { configured = configure() }
                 if configured { session.startRunning() }
                 let ready = session.isRunning
+                let device = configuredDevice
                 let supportsFlash = ready && deviceHasFlash && output.supportedFlashModes.contains(.on)
                 DispatchQueue.main.async { [self] in
                     guard requested, generation == tick else { return }
+                    if ready, let device {
+                        captureRotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+                        previewDevice = device
+                    }
                     hasFlash = supportsFlash
                     state = ready ? .ready : .unavailable
                     requested = ready
@@ -69,9 +77,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
         }
         session.addOutput(output)
         deviceHasFlash = device.hasFlash
-        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
-        }
+        configuredDevice = device
         return true
     }
 
@@ -80,6 +86,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
         generation += 1
         requested = false
         state = .idle
+        captureRotation = nil
+        previewDevice = nil
         completion = nil
         captureID = nil
         busy = false
@@ -95,11 +103,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @
         let request = Request()
         let id = request.settings.uniqueID
         captureID = id
+        let angle = captureRotation?.videoRotationAngleForHorizonLevelCapture
         let useFlash = flashEnabled && hasFlash
         queue.async { [self] in
             guard session.isRunning else {
                 finish(nil, id: id)
                 return
+            }
+            if let angle, let video = output.connection(with: .video), video.isVideoRotationAngleSupported(angle) {
+                video.videoRotationAngle = angle
             }
             let settings = request.settings
             if useFlash && output.supportedFlashModes.contains(.on) { settings.flashMode = .on }
@@ -138,12 +150,29 @@ final class Preview: UIView {
 
 struct Viewfinder: UIViewRepresentable {
     let session: AVCaptureSession
+    let device: AVCaptureDevice
+
+    final class Coordinator {
+        var rotation: AVCaptureDevice.RotationCoordinator?
+        var observation: NSKeyValueObservation?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> Preview {
         let v = Preview()
         v.preview.session = session
-        v.preview.videoGravity = .resizeAspectFill
-        if let connection = v.preview.connection, connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+        v.preview.videoGravity = .resizeAspect
+        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: v.preview)
+        context.coordinator.rotation = rotation
+        context.coordinator.observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
+            [weak v] source, _ in
+            let angle = source.videoRotationAngleForHorizonLevelPreview
+            DispatchQueue.main.async {
+                if let connection = v?.preview.connection, connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+            }
         }
         return v
     }
