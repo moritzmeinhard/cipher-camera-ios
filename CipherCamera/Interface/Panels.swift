@@ -83,15 +83,26 @@ struct Guide: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Klassische Rätselcodes").font(.title2.bold())
                     Text(
-                        "Fotografiere gut lesbaren Text möglichst gerade. Die App prüft alle unterstützten Verfahren lokal. Fehler bei O und 0 oder I und 1 kannst du über „Ändern“ korrigieren."
+                        "Fotografiere gut lesbaren Text möglichst gerade. Die App prüft den Text lokal. Fehler bei O und 0 oder I und 1 kannst du über „Ändern“ korrigieren."
                     )
                     Text("Automatische Prüfung").font(.headline)
                     Text(
                         "Cäsar mit ROT13, Atbash, Affine, Rail Fence mit 2 bis 6 Zeilen, Bacon mit 26 Buchstaben, Polybius mit I/J, Skytale mit 2 bis 12 Spalten, Rückwärtsschrift und ROT47."
                     )
                     Text(
-                        "Morse und A1Z26 mit getrennten Zeichen, Tap Code mit Punktgruppen, Hex und Standard-Base64 mit lesbarem UTF-8-Text. Nutze / für Wortgrenzen."
+                        "Bei Morse, Tap Code, A1Z26 und Polybius trennt / die Wörter. Trenne Morsezeichen, Punktgruppen und A1Z26-Zahlen mit Leerzeichen."
                     )
+                    Text(
+                        "Binär-ASCII liest 7 oder 8 Bits pro Zeichen. Bei Dezimal-ASCII trennst du Zahlen durch Leerzeichen oder Kommas. Hex und Standard-Base64 müssen lesbaren UTF-8-Text ergeben."
+                    )
+                    Text("Mit Schlüssel entschlüsseln").font(.headline)
+                    Text(
+                        "Wähle Vigenère oder klassisches Beaufort und gib das Schlüsselwort aus dem Rätsel ein. Nur A–Z zählen für den Schlüssel. Auch mit einem falschen Schlüssel entsteht Text."
+                    )
+                    Text("Bei der Spaltentransposition kannst du ein Schlüsselwort oder die Reihenfolge der Spalten aus dem Rätsel eingeben. Leerraum wird übersprungen.")
+                    Text("Zweiergruppen können auf Playfair hindeuten. Für das Quadrat brauchst du das Schlüsselwort. I und J teilen ein Feld, mögliche Füllbuchstaben bleiben im Ergebnis.")
+                    Text("Bifid benötigt zusätzlich die Periode, also die Anzahl der Buchstaben pro Block. „Ganzer Text“ nimmt die gesamte Nachricht als einen Block.")
+                    Text("Für Autokey reicht das Startwort. Danach verwendet Cipher die schon entschlüsselten Buchstaben. Gib nur Rätselschlüssel ein. Die App speichert sie nicht im Verlauf.")
                     Text("Grenzen").font(.headline)
                     Text(
                         "Deutsche und englische Sprachmuster liefern Hinweise. Eine Lesart ist eine Interpretation und kein Beweis. Keine moderne Kryptografie oder verschachtelten Verfahren."
@@ -109,34 +120,39 @@ struct Guide: View {
 struct ManualCheck: View {
     let text: String
     let initial: Decoder.ManualGroup?
+    let keysOnly: Bool
     @State private var selected: Decoder.ManualGroup?
     @State private var readings: [Reading] = []
     @State private var loading = false
     @State private var affineFactor = 3
 
-    init(text: String, initial: Decoder.ManualGroup?) {
+    init(text: String, initial: Decoder.ManualGroup?, keysOnly: Bool = false) {
+        self.keysOnly = keysOnly
         self.text = text
         self.initial = initial
         _selected = State(initialValue: initial)
     }
 
     var body: some View {
-        Sheet(title: initial.map { $0.rawValue + " manuell prüfen" } ?? "Verfahren manuell prüfen") {
-            if initial == nil {
+        let title = initial.map { $0.rawValue + " manuell prüfen" } ?? "Verfahren manuell prüfen"
+        Sheet(title: keysOnly ? "Mit Schlüssel entschlüsseln" : title) {
+            if initial == nil || keysOnly {
                 Picker("Verfahren", selection: $selected) {
-                    Text("Verfahren wählen").tag(Decoder.ManualGroup?.none)
-                    ForEach(Decoder.ManualGroup.allCases) { group in
+                    if !keysOnly { Text("Verfahren wählen").tag(Decoder.ManualGroup?.none) }
+                    ForEach(groups) { group in
                         Text(group.rawValue).tag(Optional(group))
                     }
-                }.accessibilityIdentifier("manual-method")
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
+                }.accessibilityIdentifier(keysOnly ? "key-method" : "manual-method")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 22)
             }
             if selected == .affine {
                 Picker("Faktor a", selection: $affineFactor) {
                     ForEach(Decoder.affineFactors, id: \.self) { Text(String($0)).tag($0) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
             }
-            if loading {
+            if let selected, selected.needsKey {
+                KeyForm(source: text, group: selected).id(selected)
+            } else if loading {
                 Spacer()
                 ProgressView()
                 Spacer()
@@ -153,7 +169,11 @@ struct ManualCheck: View {
                 }.listStyle(.plain)
             }
         }.task(id: selected) {
-            guard let group = selected else { readings = []; loading = false; return }
+            guard let group = selected, !group.needsKey else {
+                readings = []
+                loading = false
+                return
+            }
             loading = true
             let source = text
             let result = await Task.detached(priority: .userInitiated) { Decoder.manual(source, group: group) }.value
@@ -161,6 +181,11 @@ struct ManualCheck: View {
             readings = result
             loading = false
         }
+    }
+
+    private var groups: [Decoder.ManualGroup] {
+        let allowsKey = Decoder.canUseKeyword(text)
+        return Decoder.ManualGroup.allCases.filter { $0.needsKey ? allowsKey : !keysOnly }
     }
 
     private var visibleReadings: [Reading] {

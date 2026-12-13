@@ -32,6 +32,26 @@ struct Results: View {
                         }
                     } else {
                         empty
+                        ForEach(model.report.unresolved) { option in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(option.id.category + "  /  " + option.id.name)
+                                    .font(.subheadline.monospaced()).foregroundStyle(Color.quiet)
+                                Text(option.text).font(.title2.weight(.medium)).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    if Decoder.canUseKeyword(model.input) {
+                        Divider()
+                        if let hint = Decoder.keyHint(for: model.input, report: model.report) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(hint.explanation).font(.subheadline).foregroundStyle(Color.quiet)
+                                    .accessibilityIdentifier("key-hint")
+                                checkButton("Schlüssel eingeben", panel: .key, id: "key-check")
+                            }
+                        } else {
+                            checkButton("Mit Schlüssel entschlüsseln", panel: .key, id: "key-check")
+                        }
                     }
                     Divider()
                     source
@@ -42,15 +62,7 @@ struct Results: View {
                     }
                     if let title = manualTitle {
                         Divider()
-                        Button {
-                            panel = .manual
-                        } label: {
-                            HStack {
-                                Text(title)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote)
-                            }.frame(minHeight: 44)
-                        }.accessibilityIdentifier("manual-check")
+                        checkButton(title, panel: .manual, id: "manual-check")
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.vertical, 22)
             }
@@ -59,6 +71,18 @@ struct Results: View {
         }.alert("Scan konnte nicht gespeichert werden", isPresented: $saveError) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    private func checkButton(_ title: String, panel target: Panel, id: String) -> some View {
+        Button {
+            panel = target
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote)
+            }.frame(minHeight: 44)
+        }.accessibilityIdentifier(id)
     }
 
     private var manualTitle: String? {

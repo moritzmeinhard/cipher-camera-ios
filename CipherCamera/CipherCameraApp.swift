@@ -8,7 +8,7 @@ struct CipherCameraApp: App {
 }
 
 enum Panel: String, Identifiable {
-    case help, edit, manual, image, history
+    case help, edit, manual, key, image, history
     var id: String { rawValue }
 }
 
@@ -53,6 +53,9 @@ struct Root: View {
                 case .edit: Editor(model: model, draft: model.input)
                 case .manual:
                     ManualCheck(text: model.input, initial: model.report.suggestions.first.map { Decoder.ManualGroup($0.id) })
+                case .key:
+                    let hint = Decoder.keyHint(for: model.input, report: model.report)
+                    ManualCheck(text: model.input, initial: hint?.group ?? .vigenere, keysOnly: true)
                 case .history: HistoryGallery(history: model.history)
                 case .image:
                     if let data = model.original { Original(data: data) }

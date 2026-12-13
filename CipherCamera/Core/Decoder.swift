@@ -2,6 +2,9 @@ import Foundation
 
 enum CipherMethod: Hashable {
     case caesar(Int)
+    case binary(Int), decimal
+    case vigenere, beaufort, columnar, playfair, autokey
+    case bifid(Int)
     case atbash, morse, numbers, hex, base64
 
     case affine(Int, Int)
@@ -23,6 +26,14 @@ enum CipherMethod: Hashable {
         case .tap: return "Tap Code · 5 × 5"
         case .morse: return "Morse"
         case .numbers: return "A1Z26"
+        case .binary(let bits): return "Binär-ASCII · \(bits) Bit"
+        case .decimal: return "Dezimal-ASCII"
+        case .vigenere: return "Vigenère"
+        case .beaufort: return "Beaufort"
+        case .columnar: return "Spaltentransposition"
+        case .playfair: return "Playfair"
+        case .autokey: return "Autokey"
+        case .bifid: return "Bifid"
         case .hex: return "Hex"
         case .base64: return "Base64"
         }
@@ -30,8 +41,17 @@ enum CipherMethod: Hashable {
 
     var category: String {
         switch self {
-        case .caesar, .atbash, .rail, .affine, .bacon, .polybius, .scytale, .reversed, .rot47: return "Chiffre"
-        default: return "Kodierung"
+        case .numbers, .polybius, .tap: return "Zahlencode"
+        case .morse, .hex, .base64, .binary, .decimal: return "Textkodierung"
+        default: return "Verschlüsselung"
+        }
+    }
+
+    /// Format evidence is independent of the localized category shown in the UI.
+    var hasCheckableFormat: Bool {
+        switch self {
+        case .morse, .numbers, .hex, .base64, .binary, .decimal, .bacon, .polybius, .tap: return true
+        default: return false
         }
     }
 
@@ -57,6 +77,22 @@ enum CipherMethod: Hashable {
         case .atbash: return "Das Alphabet spiegeln. A wird zu Z, B zu Y und so weiter."
         case .morse: return "Leerzeichen trennen Zeichen, ein Schrägstrich oder eine neue Zeile trennt Wörter."
         case .numbers: return "Die Zahlen 1 bis 26 durch A bis Z ersetzen."
+        case .binary(let bits):
+            return "Je \(bits) Bits von links nach rechts als ASCII-Zeichen lesen. Trennzeichen stehen nur zwischen vollständigen Gruppen."
+        case .decimal:
+            return "Jede durch Leerraum oder Komma getrennte Dezimalzahl als ASCII-Zeichen lesen. 32 steht für ein Leerzeichen."
+        case .bifid(let period):
+            return "Periode \(period). Im 5 × 5-Quadrat pro Block die Koordinaten in Zeilen und Spalten trennen. I und J teilen ein Feld."
+        case .playfair:
+            return "Paare im 5 × 5-Quadrat nach links, nach oben oder über die anderen Rechteckecken lesen. I und J teilen ein Feld. Füllbuchstaben bleiben erhalten."
+        case .columnar:
+            return "Leerraum auslassen. Die Spalten in Schlüsselfolge füllen und zeilenweise lesen. Gleiche Schlüsselbuchstaben zählen von links nach rechts."
+        case .vigenere:
+            return "Vom Geheimtext den wiederholten Schlüssel abziehen. Nur A–Z zählen weiter, A = 0."
+        case .autokey:
+            return "Vigenère mit Klartext-Autokey. Nach dem Startwort liefern die bereits entschlüsselten Buchstaben die nächsten Verschiebungen. Nur A–Z zählen."
+        case .beaufort:
+            return "Vom wiederholten Schlüssel den Geheimtext abziehen. Nur A–Z zählen weiter, A = 0."
         case .hex: return "Je zwei Hexziffern als ein Byte lesen und als UTF-8 ausgeben."
         case .base64: return "Standard-Base64 prüfen und die dekodierten Bytes als UTF-8 lesen."
         }
@@ -73,6 +109,8 @@ struct Report {
     enum Status { case empty, tooLong, short, readable, ambiguous, unknown, plausible, format }
     let status: Status
     var suggestions: [Reading] = []
+    // These are peers. They must never be treated as a winner by the photo or save flow.
+    var unresolved: [Reading] = []
     var rotations: [Reading] = []
 }
 
@@ -170,6 +208,10 @@ enum Decoder {
         case atbash = "Atbash", reversed = "Rückwärtsschrift", rot47 = "ROT47"
         case bacon = "Bacon", polybius = "Polybius", tap = "Tap Code"
         case morse = "Morse", numbers = "A1Z26", hex = "Hex", base64 = "Base64"
+        case binary = "Binär-ASCII", decimal = "Dezimal-ASCII"
+        case vigenere = "Vigenère", beaufort = "Beaufort"
+        case columnar = "Spaltentransposition", playfair = "Playfair", bifid = "Bifid"
+        case autokey = "Autokey"
         var id: String { rawValue }
         init(_ method: CipherMethod) {
             switch method {
@@ -185,16 +227,27 @@ enum Decoder {
             case .tap: self = .tap
             case .morse: self = .morse
             case .numbers: self = .numbers
+            case .vigenere: self = .vigenere
+            case .beaufort: self = .beaufort
+            case .columnar: self = .columnar
+            case .playfair: self = .playfair
+            case .autokey: self = .autokey
+            case .bifid: self = .bifid
+            case .binary: self = .binary
+            case .decimal: self = .decimal
             case .hex: self = .hex
             case .base64: self = .base64
             }
         }
         var hasVariants: Bool { [.caesar, .scytale, .rail, .affine].contains(self) }
+        var needsKey: Bool { [.vigenere, .beaufort, .columnar, .playfair, .bifid, .autokey].contains(self) }
     }
 
     static let affineFactors = [3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25]
 
-    static func manual(_ source: String, group: ManualGroup) -> [Reading] {
+    static func manual(
+        _ source: String, group: ManualGroup, key: String = "", period: Int? = nil
+    ) -> [Reading] {
         let s = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty, s.utf8.count <= limit else { return [] }
         let compact = s.filter { !$0.isWhitespace }
@@ -223,8 +276,12 @@ enum Decoder {
         case .bacon: add(.bacon, bacon(s))
         case .polybius: add(.polybius, square(s, tap: false))
         case .tap: add(.tap, square(s, tap: true))
+        case .binary, .decimal:
+            for (method, text) in ascii(s) where ManualGroup(method) == group { add(method, text) }
         case .hex: add(.hex, hex(s))
         case .base64: add(.base64, base64(s))
+        case .vigenere, .beaufort, .columnar, .playfair, .bifid, .autokey:
+            if let result = try? keyed(source, group: group, key: key, period: period) { list.append(result) }
         }
         return list
     }
@@ -243,13 +300,14 @@ enum Decoder {
             let reading = Reading(id: method, text: output, reason: sample.reason)
             if sample.plausible {
                 ranked.append((reading, sample.score))
-            } else if (method.category == "Kodierung" || method == .polybius || method == .bacon)
+            } else if method.hasCheckableFormat
                 && output.filter({ !$0.isWhitespace }).count >= 3 && Set(output).count > 1
             {
                 formats.append(
                     Reading(id: method, text: output, reason: "Format passt. Der Inhalt ist sprachlich unklar."))
             }
         }
+        for (method, text) in ascii(s) { check(method, text) }
         check(.hex, hex(s))
         check(.base64, base64(s))
         check(.numbers, separated(s, numbers: true))
@@ -289,15 +347,21 @@ enum Decoder {
         var seen = Set<String>()
         ranked = ranked.filter { seen.insert($0.reading.text).inserted }
         func report(_ status: Report.Status, _ list: [Reading] = []) -> Report {
-            Report(status: status, suggestions: Array(list.prefix(5)), rotations: rotations)
+            let choices = Array(list.prefix(3))
+            if status == .ambiguous {
+                return Report(status: status, unresolved: choices, rotations: rotations)
+            }
+            return Report(status: status, suggestions: choices, rotations: rotations)
         }
         if original.plausible && original.score >= (ranked.first?.score ?? 0) - 2 { return report(.readable) }
         if let best = ranked.first {
-            if ranked.count > 1 && best.score - ranked[1].score < 3 { return report(.ambiguous) }
-            return report(
-                .plausible, ranked.filter { best.score - $0.score <= max(4, best.score / 8) }.map(\.reading))
+            let tied = ranked.prefix { best.score - $0.score < 3 }
+            if tied.count > 1 { return report(.ambiguous, tied.map(\.reading)) }
+            let close = ranked.prefix { best.score - $0.score <= max(4, best.score / 8) }
+            return report(.plausible, close.map(\.reading))
         }
-        if formats.count > 1 { return report(.ambiguous) }
+        formats = formats.filter { seen.insert($0.text).inserted }
+        if formats.count > 1 { return report(.ambiguous, formats) }
         if !formats.isEmpty { return report(.format, formats) }
         return report(original.count < 5 ? .short : .unknown)
     }

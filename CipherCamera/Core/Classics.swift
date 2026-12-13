@@ -2,15 +2,25 @@ import Foundation
 
 extension Decoder {
     static func scytale(_ s: String, columns: Int) -> String? {
-        let chars = Array(s)
-        guard (2...12).contains(columns), chars.count >= columns else { return nil }
-        let rows = chars.count / columns
-        let extra = chars.count % columns
-        return String(chars.indices.map { index in
-            let col = index % columns
-            let row = index / columns
-            return chars[col * rows + min(col, extra) + row]
-        })
+        guard (2...12).contains(columns) else { return nil }
+        return readColumns(Array(s), order: Array(1...columns)).map { String($0) }
+    }
+
+    /// The order names the original columns, starting at 1, in the order they
+    /// were emitted. The short last row belongs to the leftmost original columns.
+    static func readColumns<T>(_ symbols: [T], order: [Int]) -> [T]? {
+        let width = order.count
+        guard (2...32).contains(width), width <= symbols.count else { return nil }
+        let rows = symbols.count / width
+        let extra = symbols.count % width
+        var offsets = Array(repeating: -1, count: width)
+        var next = 0
+        for number in order {
+            guard (1...width).contains(number), offsets[number - 1] == -1 else { return nil }
+            offsets[number - 1] = next
+            next += rows + (number <= extra ? 1 : 0)
+        }
+        return symbols.indices.map { symbols[offsets[$0 % width] + $0 / width] }
     }
 
     static func rot47(_ input: String) -> String? {
