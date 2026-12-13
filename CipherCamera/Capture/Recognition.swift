@@ -12,9 +12,9 @@ enum Recognition {
     }
 
     private struct Line {
-        let text: String
+        var text: String
         let confidence: Float
-        let box: CGRect
+        let quad: TextQuad
         var other: String? = nil
         var spaced: [String] = []
     }
@@ -56,7 +56,7 @@ enum Recognition {
             needsReview = true
         } else {
             for other in alternate where !other.text.isEmpty {
-                if let index = merged.firstIndex(where: { overlap($0.box, other.box) >= 0.66 }) {
+                if let index = merged.firstIndex(where: { $0.quad.overlap(with: other.quad) >= 0.66 }) {
                     if merged[index].text != other.text {
                         needsReview = true
                         // Only choose another actual Vision reading. Keep the original reading in close calls.
@@ -66,24 +66,107 @@ enum Recognition {
                         }
                     }
                 } else if other.confidence >= 0.65,
-                          !merged.contains(where: { overlap($0.box, other.box) >= 0.20 }) {
+                          !merged.contains(where: { $0.quad.overlap(with: other.quad) >= 0.20 }) {
                     merged.append(other)
                     needsReview = true
                 }
             }
         }
+        // A small label can lose a whole neighbouring line in the full-frame pass.
+        // Look for more text in the neighbourhood of the actual observation.
+        var focused: [Line] = []
+        let beforeFocus = layout(merged)
+        if merged.count <= 5, merged.contains(where: {
+            $0.text.contains(where: { $0.isLetter || $0.isNumber }) && $0.quad.pixelHeight(in: image) < 27
+        }) {
+            try Task.checkCancellation()
+            focused = (try? focus(sourceImage, on: merged, context: context)) ?? []
+            let larger = layout(focused)
+            if TextQuad.rows(focused.map(\.quad)).count > TextQuad.rows(merged.map(\.quad)).count,
+               larger.count >= beforeFocus.count + 3, larger.count <= 160,
+               focused.allSatisfy({ $0.confidence >= 0.60 && !$0.text.isEmpty }),
+               merged.allSatisfy({ prior in focused.contains { prior.quad.overlap(with: $0.quad) > 0.55 } }) {
+                merged = focused
+                needsReview = true
+            }
+        }
         needsReview = needsReview || merged.contains { $0.confidence < 0.50 }
         try Task.checkCancellation()
         let asRead = layout(original)
-        let primary = layout(merged)
+        let unspaced = layout(merged)
+        var primary = unspaced
+        var secondary = ""
+        var beforeRecheck = ""
+        if merged.count <= 20, merged.contains(where: { $0.text.filter({ $0.isLetter || $0.isNumber }).count >= 2 }),
+           let plane = TextPlane(image) {
+            var measured = merged
+            var selected: [(index: Int, strip: TextStrip)] = []
+            for (i, line) in merged.enumerated() {
+                try Task.checkCancellation()
+                guard line.text.count <= 160, let strip = plane.strip(line.quad) else { continue }
+                measured[i].text = strip.spaced(line.text) ?? line.text
+                if selected.count < 3, strip.width <= 1800, line.text.count >= 4,
+                   !shouldReadInk(line.text),
+                   needsReview || line.quad.needsRecheck(in: image) || strip.unevenLighting ||
+                    line.text.contains(where: { !$0.isASCII && $0.isLetter }) {
+                    selected.append((i, strip))
+                }
+            }
+            beforeRecheck = layout(measured)
+            if let sheet = LineRecheck.sheet(selected.map(\.strip)),
+               let extra = try? lines(in: sheet, minimumTextHeight: 0.005) {
+                for (j, item) in selected.enumerated() {
+                    let i = item.index
+                    let readings = (0..<LineRecheck.count).map { variant in
+                        layout(extra.filter { line in
+                            let y = (1 - line.quad.centerY) * CGFloat(sheet.height)
+                            let row = Int((y - CGFloat(LineRecheck.margin)) / CGFloat(LineRecheck.step))
+                            return row == j * LineRecheck.count + variant
+                        })
+                    }
+                    if let agreed = LineRecheck.consensus(measured[i].text, readings: readings,
+                                                          reversed: merged[i].quad.isReversed) {
+                        measured[i].text = looksNumeric(agreed) ? (item.strip.spaced(agreed) ?? agreed) : agreed
+                    }
+                }
+            }
+            primary = layout(measured)
+            if primary != unspaced { needsReview = true }
+            if alternate.count <= 20, layout(alternate) != unspaced {
+                secondary = layout(alternate, text: { line in
+                    guard line.text.count <= 160, !Task.isCancelled else { return line.text }
+                    return plane.strip(line.quad)?.spaced(line.text) ?? line.text
+                })
+            }
+        }
+        try Task.checkCancellation()
+        var framedAlternative: String?
+        if FramedText.shouldCheck(image, regions: merged.map(\.quad), reading: primary),
+           let sheet = FramedText.sheet(image),
+           let blocks = try? lines(in: sheet, minimumTextHeight: 0.004) {
+            let readings = (0..<FramedText.count).map { slot in
+                layout(blocks.filter { Int((1 - $0.quad.centerY) * CGFloat(FramedText.count)) == slot })
+            }
+            let choice = FramedText.choose(primary, readings: readings)
+            primary = choice.text
+            framedAlternative = choice.alternative
+            needsReview = needsReview || choice.uncertain
+        }
         var candidates: [ScanHypotheses.Hypothesis] = []
         func add(_ text: String, _ evidence: ScanHypotheses.Evidence, hint: Int = 0) {
             guard !text.isEmpty, text != primary, !candidates.contains(where: { $0.text == text }) else { return }
             candidates.append(.init(text: text, evidence: evidence, hint: hint))
         }
-        let reliableLength = max(merged.reduce(0) { $0 + $1.text.filter(\.isLetter).count },
-                                 alternate.reduce(0) { $0 + $1.text.filter(\.isLetter).count })
-        let maybeSymbols = reliableLength < 9 || looksLikeCodeMarks(primary)
+        if let framedAlternative { add(framedAlternative, .vision) }
+        if primary != unspaced {
+            add(asRead, .vision)
+            add(unspaced, .vision)
+            add(beforeRecheck, .vision)
+        }
+        if beforeFocus != unspaced { add(beforeFocus, .vision) }
+        add(layout(focused), .vision)
+        add(secondary, .vision)
+        let maybeSymbols = shouldReadInk(primary)
         let corrected = (needsReview || maybeSymbols) ? correctedPage(image, context: context) : nil
         if maybeSymbols, !Task.isCancelled {
             var ink = readInk(image)
@@ -119,12 +202,18 @@ enum Recognition {
         if looksNumeric(primary) || looksNumeric(layout(alternate)) {
             let digitImage = corrected ?? image
             if let digitLines = try? lines(in: digitImage, level: .fast) {
-                for i in 0..<3 {
-                    add(layout(digitLines, text: {
-                        $0.spaced.indices.contains(i) ? $0.spaced[i] : $0.text
-                    }), .digitGeometry, hint: 9)
+                // Fast OCR contributes positions only. It must not substitute a different
+                // sequence of digits just because that sequence happens to decode.
+                let supported = [primary, asRead, layout(alternate)].map { $0.filter { !$0.isWhitespace } }
+                let quick = layout(digitLines)
+                if supported.contains(quick.filter({ !$0.isWhitespace })) {
+                    for i in 0..<3 {
+                        add(layout(digitLines, text: {
+                            $0.spaced.indices.contains(i) ? $0.spaced[i] : $0.text
+                        }), .digitGeometry, hint: 9)
+                    }
+                    add(quick, .digitGeometry, hint: 5)
                 }
-                add(layout(digitLines), .digitGeometry, hint: 5)
             }
         }
         add(asRead, .vision)
@@ -175,6 +264,32 @@ enum Recognition {
         return strengthened.applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.28])
     }
 
+    private static func focus(_ source: CIImage, on lines: [Line], context: CIContext) throws -> [Line] {
+        let w = source.extent.width, h = source.extent.height
+        let box = lines.map { $0.quad.bounds }.reduce(CGRect.null) { $0.union($1) }
+        let pixels = CGRect(x: box.minX * w, y: box.minY * h, width: box.width * w, height: box.height * h)
+        let rect = pixels.insetBy(dx: -max(48, pixels.width * 0.25), dy: -max(48, pixels.height * 0.9))
+            .integral.intersection(source.extent)
+        guard rect.width >= 24, rect.height >= 24, max(rect.width, rect.height) <= 1650 else { return [] }
+        let scale = min(2, 1900 / max(rect.width, rect.height))
+        let crop = source.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+        let target = CGRect(x: 0, y: 0, width: rect.width * scale, height: rect.height * scale).integral
+        let enlarged = crop.clampedToExtent().applyingFilter("CILanczosScaleTransform", parameters: [
+            kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0,
+        ]).cropped(to: target)
+        guard let tile = context.createCGImage(enlarged, from: target) else { return [] }
+        return try readTile(tile, bounds: rect, page: source.extent)
+    }
+
+    private static func readTile(_ tile: CGImage, bounds rect: CGRect, page: CGRect) throws -> [Line] {
+        let normalized = CGRect(x: rect.minX / page.width, y: rect.minY / page.height,
+                                width: rect.width / page.width, height: rect.height / page.height)
+        return try lines(in: tile, minimumTextHeight: 0.003).map { line in
+            Line(text: line.text, confidence: line.confidence, quad: line.quad.mapped(to: normalized),
+                 other: line.other, spaced: line.spaced)
+        }
+    }
+
     private static func closeUp(source: CGImageSource, thumbnail: CGImage, context: CIContext) throws -> [Line] {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -191,17 +306,7 @@ enum Recognition {
             kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1.0,
         ])
         guard let tile = context.createCGImage(working, from: working.extent.integral) else { return [] }
-        let w = image.extent.width
-        let h = image.extent.height
-        return try lines(in: tile, minimumTextHeight: 0.003).map { line in
-            let b = line.box
-            return Line(text: line.text, confidence: line.confidence, box: CGRect(
-                x: (rect.minX + b.minX * rect.width) / w,
-                y: (rect.minY + b.minY * rect.height) / h,
-                width: b.width * rect.width / w,
-                height: b.height * rect.height / h
-            ), other: line.other, spaced: line.spaced)
-        }
+        return try readTile(tile, bounds: rect, page: image.extent)
     }
 
     private static func lines(in image: CGImage, minimumTextHeight: Float = 0.008,
@@ -219,7 +324,9 @@ enum Recognition {
             let other = ranked.dropFirst().first {
                 $0.string != candidate.string && $0.confidence + 0.18 >= candidate.confidence
             }?.string
-            return Line(text: candidate.string, confidence: candidate.confidence, box: observation.boundingBox,
+            return Line(text: candidate.string, confidence: candidate.confidence,
+                        quad: TextQuad(tl: observation.topLeft, tr: observation.topRight,
+                                       bl: observation.bottomLeft, br: observation.bottomRight),
                         other: other, spaced: level == .fast ? spacedDigits(candidate) : [])
         }
     }
@@ -255,10 +362,12 @@ enum Recognition {
         return digits >= 3 && digits * 3 >= glyphs.count * 2
     }
 
-    private static func looksLikeCodeMarks(_ input: String) -> Bool {
-        let marks = normalizeMorse(input).filter { ".-/".contains($0) }.count
-        let count = input.filter { !$0.isWhitespace }.count
-        return marks > 0 && marks * 2 >= count
+    /// Only send missing text or predominantly symbolic observations to the
+    /// shape reader. The holes in clearly legible digits can otherwise resemble Morse.
+    static func shouldReadInk(_ input: String) -> Bool {
+        let glyphs = normalizeMorse(input).filter { !$0.isWhitespace }
+        let marks = glyphs.filter { ".-/_".contains($0) }.count
+        return glyphs.filter { $0.isNumber || $0.isLetter }.count < 3 || marks * 2 >= glyphs.count
     }
 
     private static func correctedPage(_ image: CGImage, context: CIContext) -> CGImage? {
@@ -312,26 +421,9 @@ enum Recognition {
         return rendered ? MorseInk.read(rgba: buffer, width: width, height: height) : []
     }
 
-    private static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
-        let intersection = a.intersection(b)
-        let smaller = min(a.width * a.height, b.width * b.height)
-        return intersection.isNull || smaller == 0 ? 0 : (intersection.width * intersection.height) / smaller
-    }
-
     private static func layout(_ lines: [Line], text: (Line) -> String = { $0.text }) -> String {
-        var rows: [[Line]] = []
-        for line in lines.sorted(by: { $0.box.midY > $1.box.midY }) {
-            if let index = rows.firstIndex(where: { row in
-                guard let anchor = row.first else { return false }
-                return abs(anchor.box.midY - line.box.midY) <= min(anchor.box.height, line.box.height) * 0.52
-            }) {
-                rows[index].append(line)
-            } else {
-                rows.append([line])
-            }
-        }
-        return rows.map { row in
-            row.sorted { $0.box.minX < $1.box.minX }.map(text).joined(separator: " ")
+        TextQuad.rows(lines.map(\.quad)).map { row in
+            row.map { text(lines[$0]) }.joined(separator: " ")
         }.joined(separator: "\n")
     }
 
